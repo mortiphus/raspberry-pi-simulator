@@ -1,13 +1,33 @@
 # Raspberry Pi Simulator
 
-A local simulator for testing Raspberry Pi applications that interact with GPIO without requiring a physical Pi. The goal is to provide a configurable interface for driving virtual pin levels and signal sequences, with a local API that applications can connect to during development.
+A local simulator for developing and testing Raspberry Pi applications that use GPIO, without requiring physical hardware. The project is intended to support different applications through configurable pin mappings and adapters rather than being tied to one program.
 
-## Initial focus
+The simulator models application-facing GPIO signals. It does not aim to reproduce the full Raspberry Pi operating system or electrical behavior. Other interfaces may be supported separately in the future.
 
-The first integration target is the `banner_eye` bird-counting application and its dashboard workflow. The simulator is intended to grow into a reusable tool for other Raspberry Pi programs through configurable pin mappings and application-side adapters.
+## Current status
 
-This project will simulate application-facing signals; it is not intended to reproduce the full Raspberry Pi operating system or electrical behavior. Interfaces beyond GPIO may require separate support.
+This project is in early development. The current in-memory GPIO model supports:
 
-## Status
+- Representing virtual pins, their modes, and their logic levels
+- Detecting rising and falling level changes
+- Registering pins with unique numbers and looking them up
 
-Project scaffold only. Design and implementation have not started.
+There is no local API, signal-sequence runner, or application adapter yet.
+
+## Development
+
+Run the test suite with:
+
+```sh
+cargo test
+```
+
+Run the current program with:
+
+```sh
+cargo run
+```
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
