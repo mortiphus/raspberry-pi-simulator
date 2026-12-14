@@ -1,0 +1,158 @@
+//! Defines the basic types for representing virtual GPIO pins and their state.
+
+use std::collections::HashMap;
+
+/// The direction a virtual GPIO pin uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinMode {
+    Input,
+    Output,
+}
+
+/// The current logic level of a virtual GPIO pin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinLevel {
+    Low,
+    High,
+}
+
+/// The edge detected on a virtual GPIO pin when its level changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinEdge {
+    Rising,
+    Falling,
+}
+
+/// A virtual GPIO pin and its current state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtualPin {
+    pub number: u32,
+    pub mode: PinMode,
+    pub level: PinLevel,
+}
+
+impl VirtualPin {
+    /// Changes the pin level and reports the edge if applicable.
+    pub fn set_level(&mut self, level: PinLevel) -> Option<PinEdge> {
+        let edge = match (self.level, level) {
+            (PinLevel::Low, PinLevel::High) => Some(PinEdge::Rising),
+            (PinLevel::High, PinLevel::Low) => Some(PinEdge::Falling),
+            _ => None,
+        };
+        self.level = level;
+        edge
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct GpioController {
+    pins: HashMap<u32, VirtualPin>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpioError {
+    PinAlreadyRegistered { number: u32 },
+}
+
+impl GpioController {
+    /// Registers a new virtual pin with the controller.
+    pub fn register_pin(&mut self, pin: VirtualPin) -> Result<(), GpioError> {
+        if self.pins.contains_key(&pin.number) {
+            return Err(GpioError::PinAlreadyRegistered { number: pin.number });
+        }
+        self.pins.insert(pin.number, pin);
+        Ok(())
+    }
+
+    /// Retrieves a virtual pin by its number. If found, returns a reference to the pin.
+    /// Returns `None` if the pin is not registered.
+    pub fn get_pin(&self, number: u32) -> Option<&VirtualPin> {
+        self.pins.get(&number)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Checks that a low-to-high change reports a rising edge.
+    #[test]
+    fn reports_rising_edge() {
+        let mut pin = VirtualPin {
+            number: 1,
+            mode: PinMode::Output,
+            level: PinLevel::Low,
+        };
+        assert_eq!(pin.set_level(PinLevel::High), Some(PinEdge::Rising));
+        assert_eq!(pin.level, PinLevel::High);
+    }
+
+    // Checks that a high-to-low change reports a falling edge.
+    #[test]
+    fn reports_falling_edge() {
+        let mut pin = VirtualPin {
+            number: 1,
+            mode: PinMode::Output,
+            level: PinLevel::High,
+        };
+        assert_eq!(pin.set_level(PinLevel::Low), Some(PinEdge::Falling));
+        assert_eq!(pin.level, PinLevel::Low);
+    }
+
+    // Checks that setting the current level reports no edge.
+    #[test]
+    fn reports_no_edge_when_level_unchanged() {
+        let mut pin = VirtualPin {
+            number: 1,
+            mode: PinMode::Output,
+            level: PinLevel::Low,
+        };
+        assert_eq!(pin.set_level(PinLevel::Low), None);
+        assert_eq!(pin.level, PinLevel::Low);
+    }
+
+    fn test_pin(number: u32) -> VirtualPin {
+        VirtualPin {
+            number,
+            mode: PinMode::Output,
+            level: PinLevel::Low,
+        }
+    }
+
+    // Checks that a new pin is registered successfully.
+    #[test]
+    fn registers_new_pin() {
+        let mut controller = GpioController::default();
+
+        assert_eq!(controller.register_pin(test_pin(17)), Ok(()));
+    }
+
+    // Checks that a pin number cannot be registered twice.
+    #[test]
+    fn rejects_duplicate_pin_number() {
+        let mut controller = GpioController::default();
+
+        assert_eq!(controller.register_pin(test_pin(17)), Ok(()));
+        assert_eq!(
+            controller.register_pin(test_pin(17)),
+            Err(GpioError::PinAlreadyRegistered { number: 17 })
+        );
+    }
+
+    #[test]
+    /// Checks that a registered pin can be retrieved successfully.
+    fn retrieves_registered_pin() {
+        let mut controller = GpioController::default();
+        let pin = test_pin(17);
+        controller.register_pin(pin).unwrap();
+        assert!(controller.get_pin(17).is_some());
+    }
+
+    // Checks that retrieving an unregistered pin returns `None`.
+    #[test]
+    fn retrieves_unregistered_pin() {
+        let controller = GpioController::default();
+        assert!(controller.get_pin(17).is_none());
+    }
+
+}
