@@ -44,11 +44,13 @@ impl VirtualPin {
     }
 }
 
+/// Manages a collection of virtual GPIO pins.
 #[derive(Debug, Default)]
 pub struct GpioController {
     pins: HashMap<u32, VirtualPin>,
 }
 
+/// Errors that can occur when managing virtual pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpioError {
     PinAlreadyRegistered { number: u32 },
@@ -85,7 +87,7 @@ impl GpioController {
         }
     }
 
-    /// Returns the registered pin by its number, if it exists.
+    /// Returns all registered pins in no particular order.
     pub fn get_pins(&self) -> impl Iterator<Item = &VirtualPin> {
         self.pins.values()
     }
@@ -93,6 +95,8 @@ impl GpioController {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::Pin;
+
     use super::*;
 
     // Checks that a low-to-high change reports a rising edge.
@@ -168,7 +172,7 @@ mod tests {
         assert!(controller.get_pin(17).is_some());
     }
 
-    // Checks that retrieving an unregistered pin returns `None`.
+    /// Checks that retrieving an unregistered pin returns `None`.
     #[test]
     fn retrieves_unregistered_pin() {
         let controller = GpioController::default();
@@ -193,9 +197,14 @@ mod tests {
             controller.set_pin_level(17, PinLevel::Low),
             Ok(Some(PinEdge::Falling))
         );
+
+        // Checks that the pin level is correctly updated after changing it.
+        assert_eq!(controller.get_pin(17).unwrap().level, PinLevel::High);
+
+        assert_eq!(controller.set_pin_level(17, PinLevel::High), Ok(None));
     }
 
-    // Checks that changing the level of an unregistered pin returns an error.
+    /// Checks that changing the level of an unregistered pin returns an error.
     #[test]
     fn changing_level_of_unregistered_pin_returns_error() {
         let mut controller = GpioController::default();
@@ -205,7 +214,7 @@ mod tests {
         );
     }
 
-    // Checks that the controller returns all registered pins.
+    /// Checks that the controller returns all registered pins.
     #[test]
     fn lists_all_registered_pins() {
         let mut controller = GpioController::default();
