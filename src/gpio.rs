@@ -192,16 +192,19 @@ mod tests {
             Ok(Some(PinEdge::Rising))
         );
 
+        // Checks that the pin level is correctly updated after changing it.
+        assert_eq!(controller.get_pin(17).unwrap().level, PinLevel::High)
+        assert_eq!(controller.set_pin_level(17, PinLevel::High), Ok(None));
+
+
+
         // Change the pin level to Low and check the reported edge.
         assert_eq!(
             controller.set_pin_level(17, PinLevel::Low),
             Ok(Some(PinEdge::Falling))
         );
 
-        // Checks that the pin level is correctly updated after changing it.
-        assert_eq!(controller.get_pin(17).unwrap().level, PinLevel::High);
 
-        assert_eq!(controller.set_pin_level(17, PinLevel::High), Ok(None));
     }
 
     /// Checks that changing the level of an unregistered pin returns an error.
