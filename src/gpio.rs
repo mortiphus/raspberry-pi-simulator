@@ -52,6 +52,7 @@ pub struct GpioController {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpioError {
     PinAlreadyRegistered { number: u32 },
+    PinNotRegistered { number: u32 },
 }
 
 impl GpioController {
@@ -68,6 +69,20 @@ impl GpioController {
     /// Returns `None` if the pin is not registered.
     pub fn get_pin(&self, number: u32) -> Option<&VirtualPin> {
         self.pins.get(&number)
+    }
+
+    /// Changes a registered pin's level and reports the edge if applicable.
+    /// Returns an error if the pin is not registered.
+    pub fn set_pin_level(
+        &mut self,
+        number: u32,
+        level: PinLevel,
+    ) -> Result<Option<PinEdge>, GpioError> {
+        if let Some(pin) = self.pins.get_mut(&number) {
+            Ok(pin.set_level(level))
+        } else {
+            Err(GpioError::PinNotRegistered { number })
+        }
     }
 }
 
@@ -155,4 +170,33 @@ mod tests {
         assert!(controller.get_pin(17).is_none());
     }
 
+    // Checks that the controller changes a pin's level and reports the correct edge.
+    #[test]
+    fn changes_pin_level_and_reports_edge() {
+        let mut controller = GpioController::default();
+        let pin = test_pin(17);
+        controller.register_pin(pin).unwrap();
+
+        // Change the pin level to High and check the reported edge.
+        assert_eq!(
+            controller.set_pin_level(17, PinLevel::High),
+            Ok(Some(PinEdge::Rising))
+        );
+
+        // Change the pin level to Low and check the reported edge.
+        assert_eq!(
+            controller.set_pin_level(17, PinLevel::Low),
+            Ok(Some(PinEdge::Falling))
+        );
+    }
+
+    // Checks that changing the level of an unregistered pin returns an error.
+    #[test]
+    fn changing_level_of_unregistered_pin_returns_error() {
+        let mut controller = GpioController::default();
+        assert_eq!(
+            controller.set_pin_level(17, PinLevel::High),
+            Err(GpioError::PinNotRegistered { number: 17 })
+        );
+    }
 }
