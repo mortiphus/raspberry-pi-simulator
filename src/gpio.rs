@@ -193,7 +193,7 @@ mod tests {
         );
 
         // Checks that the pin level is correctly updated after changing it.
-        assert_eq!(controller.get_pin(17).unwrap().level, PinLevel::High)
+        assert_eq!(controller.get_pin(17).unwrap().level, PinLevel::High);
         assert_eq!(controller.set_pin_level(17, PinLevel::High), Ok(None));
 
 
