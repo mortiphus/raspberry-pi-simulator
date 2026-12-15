@@ -1,6 +1,5 @@
-mod gpio;
-
-use gpio::{GpioController, GpioError, PinLevel, PinMode, VirtualPin};
+/// Example usage of the Raspberry Pi GPIO simulator.
+use raspberry_pi_simulator::gpio::{GpioController, GpioError, PinLevel, PinMode, VirtualPin};
 
 fn main() -> Result<(), GpioError> {
     let mut controller = GpioController::default();
