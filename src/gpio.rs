@@ -84,6 +84,11 @@ impl GpioController {
             Err(GpioError::PinNotRegistered { number })
         }
     }
+
+    /// Returns the registered pin by its number, if it exists.
+    pub fn get_pins(&self) -> impl Iterator<Item = &VirtualPin> {
+        self.pins.values()
+    }
 }
 
 #[cfg(test)]
@@ -198,5 +203,17 @@ mod tests {
             controller.set_pin_level(17, PinLevel::High),
             Err(GpioError::PinNotRegistered { number: 17 })
         );
+    }
+
+    // Checks that the controller returns all registered pins.
+    #[test]
+    fn lists_all_registered_pins() {
+        let mut controller = GpioController::default();
+        controller.register_pin(test_pin(17)).unwrap();
+        controller.register_pin(test_pin(18)).unwrap();
+
+        let mut numbers: Vec<u32> = controller.get_pins().map(|pin| pin.number).collect();
+        numbers.sort();
+        assert_eq!(numbers, vec![17, 18]);
     }
 }
