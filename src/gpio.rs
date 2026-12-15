@@ -95,7 +95,6 @@ impl GpioController {
 
 #[cfg(test)]
 mod tests {
-    use std::pin::Pin;
 
     use super::*;
 
