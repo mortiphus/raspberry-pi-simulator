@@ -1,2 +1,3 @@
 /// The GPIO module provides functionality for managing virtual GPIO pins.
 pub mod gpio;
+pub mod protocol;

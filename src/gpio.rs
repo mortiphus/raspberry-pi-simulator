@@ -1,7 +1,7 @@
 //! Defines the basic types for representing virtual GPIO pins and their state.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use serde::{Serialize, Deserialize};
 
 /// The direction a virtual GPIO pin uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
