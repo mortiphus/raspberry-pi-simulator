@@ -3,10 +3,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::gpio::{PinLevel, PinMode, VirtualPin};
 
+/// Commands sent form Websockt clients to the server
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-
-/// Commands sent from WebSocket clients to the server.
 pub enum ClientMessage {
     RegisterPin {
         id: String,
