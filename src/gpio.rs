@@ -1,30 +1,35 @@
 //! Defines the basic types for representing virtual GPIO pins and their state.
 
 use std::collections::HashMap;
+use serde::{Serialize, Deserialize};
 
 /// The direction a virtual GPIO pin uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PinMode {
     Input,
     Output,
 }
 
 /// The current logic level of a virtual GPIO pin.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PinLevel {
     Low,
     High,
 }
 
 /// The edge detected on a virtual GPIO pin when its level changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PinEdge {
     Rising,
     Falling,
 }
 
 /// A virtual GPIO pin and its current state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct VirtualPin {
     pub number: u32,
     pub mode: PinMode,
