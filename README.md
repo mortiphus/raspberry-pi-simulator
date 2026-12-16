@@ -14,20 +14,6 @@ This project is in early development. The current in-memory GPIO model supports:
 
 There is no local API, signal-sequence runner, or application adapter yet.
 
-## Development
-
-Run the test suite with:
-
-```sh
-cargo test
-```
-
-Run the current program with:
-
-```sh
-cargo run
-```
-
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
