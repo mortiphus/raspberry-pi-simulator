@@ -1,4 +1,5 @@
 // Web server
+use raspberry_pi_simulator::protocol::ClientMessage;
 
 use axum::{
     Router,
@@ -9,6 +10,7 @@ use axum::{
 
 use tokio::net::TcpListener;
 
+// Starts web server
 pub async fn run() -> std::io::Result<()> {
     let app = Router::new().route("/ws", get(websocket_handler));
 
@@ -23,11 +25,18 @@ async fn websocket_handler(websocket: WebSocketUpgrade) -> impl IntoResponse {
     websocket.on_upgrade(handle_socket)
 }
 
-// Waits for messages
+// Waits for, receives & parses messages
 async fn handle_socket(mut socket: WebSocket) {
     while let Some(result) = socket.recv().await {
         match result {
-            Ok(Message::Text(text)) => println!("Received: {text}"),
+            Ok(Message::Text(text)) => {
+                let parsed_message: serde_json::Result<ClientMessage> = serde_json::from_str(&text);
+
+                match parsed_message {
+                    Ok(message_received) => println!("Message received: {message_received:?}"),
+                    Err(message_failed) => eprintln!("Message failed: {message_failed:?}"),
+                }
+            }
             Ok(Message::Close(_)) => break,
             Ok(_) => {}
             Err(error) => {
@@ -37,3 +46,4 @@ async fn handle_socket(mut socket: WebSocket) {
         }
     }
 }
+
