@@ -130,7 +130,7 @@ mod tests {
     // Checks that setting the current level reports no edge.
     #[test]
     fn reports_no_edge_when_level_unchanged() {
-        let mut pin = VirtualPin {
+        let mut pin: VirtualPin = VirtualPin {
             number: 1,
             mode: PinMode::Output,
             level: PinLevel::Low,
@@ -171,7 +171,7 @@ mod tests {
     /// Checks that a registered pin can be retrieved successfully.
     fn retrieves_registered_pin() {
         let mut controller = GpioController::default();
-        let pin = test_pin(17);
+        let pin: VirtualPin = test_pin(17);
         controller.register_pin(pin).unwrap();
         assert!(controller.get_pin(17).is_some());
     }
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn changes_pin_level_and_reports_edge() {
         let mut controller = GpioController::default();
-        let pin = test_pin(17);
+        let pin: VirtualPin = test_pin(17);
         controller.register_pin(pin).unwrap();
 
         // Change the pin level to High and check the reported edge.
