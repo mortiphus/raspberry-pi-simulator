@@ -1,8 +1,7 @@
 //! Turns messages received from clients into replies, using the GPIO controller.
 
-use crate::gpio::GpioController;
-use crate::protocol::ClientMessage::RegisterPin;
-use crate::protocol::ClientMessage::{self, ListPins};
+use crate::gpio::{GpioController, VirtualPin};
+use crate::protocol::ClientMessage;
 use crate::protocol::ServerMessage;
 
 /// Turns a message from a client into a reply for that client.
@@ -21,19 +20,35 @@ pub fn handle_client_message(
         // Client asks to add a new pin to the controller.
         // TODO: build a `VirtualPin`, register it, and reply `PinRegistered` or `Error`.
         ClientMessage::RegisterPin {
-            id: _,
+            id,
             number,
             mode,
             initial_level,
-        } => todo!(),
+        } => {
+            let pin = VirtualPin {
+                number,
+                mode,
+                level: initial_level,
+            };
+            let result = controller_used.register_pin(pin);
+            match result {
+                Ok(_) => ServerMessage::PinRegistered {
+                    id: id,
+                    number: number,
+                },
+                Err(e) => ServerMessage::Error {
+                    id: id,
+                    message: format!("{e:?}"),
+                },
+            }
+        }
 
-        // Client asks to change a pin's level. 
+        // Client asks to change a pin's level.
         // TODO: call `set_pin_level` and reply `PinLevelChanged` or `Error`.
-        ClientMessage::SetPinLevel {
-            id: _,
-            number,
-            level,
-        } => todo!(),
+        ClientMessage::SetPinLevel { id, number, level } => {
+            let result = controller_used.set_pin_level(number, level);
+            todo!()
+        }
 
         // Client asks for every pin the controller currently holds.
         // TODO: collect the pins and reply `PinList`.
