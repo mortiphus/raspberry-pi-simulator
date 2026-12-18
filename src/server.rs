@@ -46,4 +46,3 @@ async fn handle_socket(mut socket: WebSocket) {
         }
     }
 }
-

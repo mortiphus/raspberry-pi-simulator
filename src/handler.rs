@@ -1,0 +1,42 @@
+//! Turns messages received from clients into replies, using the GPIO controller.
+
+use crate::gpio::GpioController;
+use crate::protocol::ClientMessage::RegisterPin;
+use crate::protocol::ClientMessage::{self, ListPins};
+use crate::protocol::ServerMessage;
+
+/// Turns a message from a client into a reply for that client.
+///
+/// `controller_used` is borrowed mutably because handling a message can change
+/// the pins it holds. `msg` is taken by value because the caller no longer
+/// needs it afterwards.
+pub fn handle_client_message(
+    controller_used: &mut GpioController,
+    msg: ClientMessage,
+) -> ServerMessage {
+    // Look at which kind of message arrived. The compiler requires an arm for
+    // every `ClientMessage` variant, so a new message type will cause an error
+    // here until it is handled.
+    match msg {
+        // Client asks to add a new pin to the controller.
+        // TODO: build a `VirtualPin`, register it, and reply `PinRegistered` or `Error`.
+        ClientMessage::RegisterPin {
+            id: _,
+            number,
+            mode,
+            initial_level,
+        } => todo!(),
+
+        // Client asks to change a pin's level. 
+        // TODO: call `set_pin_level` and reply `PinLevelChanged` or `Error`.
+        ClientMessage::SetPinLevel {
+            id: _,
+            number,
+            level,
+        } => todo!(),
+
+        // Client asks for every pin the controller currently holds.
+        // TODO: collect the pins and reply `PinList`.
+        ClientMessage::ListPins { id: _ } => todo!(),
+    }
+}
