@@ -41,14 +41,16 @@ pub async fn run() -> std::io::Result<()> {
 // Switch web request into websocket connection
 async fn websocket_handler(
     // axum fills this in with the controller stored by `with_state`.
-    State(_controller): State<SharedController>,
+    State(controller): State<SharedController>,
     websocket: WebSocketUpgrade,
 ) -> impl IntoResponse {
-    websocket.on_upgrade(handle_socket)
+    // The closure takes the controller with it, so `handle_socket` can use it
+    // for as long as this connection stays open.
+    websocket.on_upgrade(move |socket| handle_socket(socket, controller))
 }
 
 // Waits for, receives & parses messages
-async fn handle_socket(mut socket: WebSocket) {
+async fn handle_socket(mut socket: WebSocket, _controller: SharedController) {
     while let Some(result) = socket.recv().await {
         match result {
             Ok(Message::Text(text)) => {
