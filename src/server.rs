@@ -71,7 +71,7 @@ async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
                         // The lock is released at the end of this block.
                         let reply = {
                             let mut controller = controller.lock().unwrap();
-                            handle_client_message(&mut controller, message_received)
+                            handle_client_message(&mut controller, message_received).reply
                         };
 
                         // Stop handling this connection if the client is gone.
