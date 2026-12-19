@@ -1,7 +1,7 @@
 //! Defines the protocol types for communication with the virtual GPIO simulator.
 use serde::{Deserialize, Serialize};
 
-use crate::gpio::{PinLevel, PinMode, VirtualPin};
+use crate::gpio::{PinEdge, PinLevel, PinMode, VirtualPin};
 
 /// Commands sent form Websockt clients to the server
 #[derive(Debug, Deserialize)]
@@ -50,5 +50,12 @@ pub enum ServerMessage {
     /// Reply to a message that could not be understood, so it has no `id` to echo back.
     InvalidMessage {
         message: String,
+    },
+
+    /// Sent to every client when a pin's level changes. Nobody asked for it,
+    /// so it has no `id`.
+    PinEdge {
+        number: u32,
+        edge: PinEdge,
     },
 }
