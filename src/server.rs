@@ -16,12 +16,24 @@ use axum::{
 use std::sync::{Arc, Mutex};
 
 use tokio::net::TcpListener;
+use tokio::sync::broadcast;
 
 /// The GPIO controller shared by all WebSocket connections.
 ///
 /// `Arc` lets every connection hold a handle to the same controller.
 /// `Mutex` lets only one connection change the pins at a time.
 type SharedController = Arc<Mutex<GpioController>>;
+
+/// Everything the connections share.
+///
+/// Each connection gets its own copy of this struct, but every copy points at
+/// the same controller and the same channel.
+#[derive(Clone)]
+struct AppState {
+    controller: SharedController,
+    /// Announces pin changes to every connection.
+    events: broadcast::Sender<ServerMessage>,
+}
 
 /// Starts the web server on the default address, `127.0.0.1:3000`.
 pub async fn run() -> std::io::Result<()> {
@@ -34,13 +46,20 @@ pub async fn run() -> std::io::Result<()> {
 /// The caller chooses the address. Tests bind port 0 so the operating system
 /// picks a free port, which keeps them from clashing with a running server.
 pub async fn serve(listener: TcpListener) -> std::io::Result<()> {
-    // Create the one controller, empty, with no pins registered yet.
-    let controller: SharedController = Arc::new(Mutex::new(GpioController::default()));
+    // Create the channel that carries pin events. It holds up to 100 unread
+    // events per listener. The first receiver is not needed, so it is dropped.
+    let (events, _) = broadcast::channel(100);
 
-    // Store the controller in the router so handlers can ask for it.
+    // Create the one controller, empty, with no pins registered yet.
+    let state = AppState {
+        controller: Arc::new(Mutex::new(GpioController::default())),
+        events,
+    };
+
+    // Store the shared state in the router so handlers can ask for it.
     let app = Router::new()
         .route("/ws", get(websocket_handler))
-        .with_state(controller);
+        .with_state(state);
 
     println!("Server is listening at http://{}", listener.local_addr()?);
 
@@ -49,17 +68,17 @@ pub async fn serve(listener: TcpListener) -> std::io::Result<()> {
 
 // Switch web request into websocket connection
 async fn websocket_handler(
-    // axum fills this in with the controller stored by `with_state`.
-    State(controller): State<SharedController>,
+    // axum fills this in with the state stored by `with_state`.
+    State(state): State<AppState>,
     websocket: WebSocketUpgrade,
 ) -> impl IntoResponse {
-    // The closure takes the controller with it, so `handle_socket` can use it
+    // The closure takes the state with it, so `handle_socket` can use it
     // for as long as this connection stays open.
-    websocket.on_upgrade(move |socket| handle_socket(socket, controller))
+    websocket.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
 // Waits for, receives & parses messages
-async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
+async fn handle_socket(mut socket: WebSocket, state: AppState) {
     while let Some(result) = socket.recv().await {
         match result {
             Ok(Message::Text(text)) => {
@@ -69,13 +88,19 @@ async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
                     Ok(message_received) => {
                         // Lock the controller only while the handler runs.
                         // The lock is released at the end of this block.
-                        let reply = {
-                            let mut controller = controller.lock().unwrap();
-                            handle_client_message(&mut controller, message_received).reply
+                        let handled = {
+                            let mut controller = state.controller.lock().unwrap();
+                            handle_client_message(&mut controller, message_received)
                         };
 
+                        // Announce a pin change to everyone. Sending fails only when
+                        // nobody is listening, which is fine, so the result is ignored.
+                        if let Some(event) = handled.event {
+                            let _ = state.events.send(event);
+                        }
+
                         // Stop handling this connection if the client is gone.
-                        if !send_reply(&mut socket, &reply).await {
+                        if !send_reply(&mut socket, &handled.reply).await {
                             break;
                         }
                     }
