@@ -55,7 +55,7 @@ List every registered pin:
 | `pin_level_changed` | A pin's level was set | `{"type":"pin_level_changed","id":"2","number":17,"level":"high"}` |
 | `pin_list` | After `list_pins` | `{"type":"pin_list","id":"3","pins":[{"number":17,"mode":"output","level":"high"}]}` |
 | `error` | The request was understood but failed, for example registering a pin number twice or setting a pin that does not exist | `{"type":"error","id":"1","message":"PinAlreadyRegistered { number: 17 }"}` |
-| `invalid_message` | The message could not be parsed. It has no `id`, because none could be read | `{"type":"invalid_message","message":"missing field `number`"}` |
+| `invalid_message` | The message could not be parsed. It has no `id`, because none could be read | ``{"type":"invalid_message","message":"missing field `number`"}`` |
 
 The text in `message` is meant for people to read. Its wording may change, so clients should not depend on it.
 
