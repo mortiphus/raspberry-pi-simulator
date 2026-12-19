@@ -1,5 +1,6 @@
 // Web server
 use raspberry_pi_simulator::gpio::GpioController;
+use raspberry_pi_simulator::handler::handle_client_message;
 use raspberry_pi_simulator::protocol::ClientMessage;
 
 use axum::{
@@ -50,14 +51,22 @@ async fn websocket_handler(
 }
 
 // Waits for, receives & parses messages
-async fn handle_socket(mut socket: WebSocket, _controller: SharedController) {
+async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
     while let Some(result) = socket.recv().await {
         match result {
             Ok(Message::Text(text)) => {
                 let parsed_message: serde_json::Result<ClientMessage> = serde_json::from_str(&text);
 
                 match parsed_message {
-                    Ok(message_received) => println!("Message received: {message_received:?}"),
+                    Ok(message_received) => {
+                        // Lock the controller only while the handler runs.
+                        // The lock is released at the end of this block.
+                        let reply = {
+                            let mut controller = controller.lock().unwrap();
+                            handle_client_message(&mut controller, message_received)
+                        };
+                        println!("Reply: {reply:?}");
+                    }
                     Err(message_failed) => eprintln!("Message failed: {message_failed:?}"),
                 }
             }
