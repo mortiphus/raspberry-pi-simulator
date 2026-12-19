@@ -4,7 +4,10 @@ use raspberry_pi_simulator::protocol::ClientMessage;
 
 use axum::{
     Router,
-    extract::ws::{Message, WebSocket, WebSocketUpgrade},
+    extract::{
+        State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
     response::IntoResponse,
     routing::get,
 };
@@ -22,9 +25,12 @@ type SharedController = Arc<Mutex<GpioController>>;
 // Starts web server
 pub async fn run() -> std::io::Result<()> {
     // Create the one controller, empty, with no pins registered yet.
-    let _controller: SharedController = Arc::new(Mutex::new(GpioController::default()));
+    let controller: SharedController = Arc::new(Mutex::new(GpioController::default()));
 
-    let app = Router::new().route("/ws", get(websocket_handler));
+    // Store the controller in the router so handlers can ask for it.
+    let app = Router::new()
+        .route("/ws", get(websocket_handler))
+        .with_state(controller);
 
     let listener = TcpListener::bind("127.0.0.1:3000").await?;
     println!("Server is listening at http://127.0.0.1:3000");
@@ -33,7 +39,11 @@ pub async fn run() -> std::io::Result<()> {
 }
 
 // Switch web request into websocket connection
-async fn websocket_handler(websocket: WebSocketUpgrade) -> impl IntoResponse {
+async fn websocket_handler(
+    // axum fills this in with the controller stored by `with_state`.
+    State(_controller): State<SharedController>,
+    websocket: WebSocketUpgrade,
+) -> impl IntoResponse {
     websocket.on_upgrade(handle_socket)
 }
 
