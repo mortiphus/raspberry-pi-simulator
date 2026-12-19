@@ -2,3 +2,4 @@
 pub mod gpio;
 pub mod handler;
 pub mod protocol;
+pub mod server;

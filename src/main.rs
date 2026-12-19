@@ -1,6 +1,4 @@
-mod server;
-
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    server::run().await
+    raspberry_pi_simulator::server::run().await
 }
