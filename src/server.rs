@@ -1,7 +1,7 @@
 // Web server
-use raspberry_pi_simulator::gpio::GpioController;
-use raspberry_pi_simulator::handler::handle_client_message;
-use raspberry_pi_simulator::protocol::{ClientMessage, ServerMessage};
+use crate::gpio::GpioController;
+use crate::handler::handle_client_message;
+use crate::protocol::{ClientMessage, ServerMessage};
 
 use axum::{
     Router,
