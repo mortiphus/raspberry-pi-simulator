@@ -1,4 +1,5 @@
 // Web server
+use raspberry_pi_simulator::gpio::GpioController;
 use raspberry_pi_simulator::protocol::ClientMessage;
 
 use axum::{
@@ -8,10 +9,21 @@ use axum::{
     routing::get,
 };
 
+use std::sync::{Arc, Mutex};
+
 use tokio::net::TcpListener;
+
+/// The GPIO controller shared by all WebSocket connections.
+///
+/// `Arc` lets every connection hold a handle to the same controller.
+/// `Mutex` lets only one connection change the pins at a time.
+type SharedController = Arc<Mutex<GpioController>>;
 
 // Starts web server
 pub async fn run() -> std::io::Result<()> {
+    // Create the one controller, empty, with no pins registered yet.
+    let _controller: SharedController = Arc::new(Mutex::new(GpioController::default()));
+
     let app = Router::new().route("/ws", get(websocket_handler));
 
     let listener = TcpListener::bind("127.0.0.1:3000").await?;
