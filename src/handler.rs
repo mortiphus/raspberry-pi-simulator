@@ -18,7 +18,6 @@ pub fn handle_client_message(
     // here until it is handled.
     match msg {
         // Client asks to add a new pin to the controller.
-        // TODO: build a `VirtualPin`, register it, and reply `PinRegistered` or `Error`.
         ClientMessage::RegisterPin {
             id,
             number,
@@ -32,26 +31,30 @@ pub fn handle_client_message(
             };
             let result = controller_used.register_pin(pin);
             match result {
-                Ok(_) => ServerMessage::PinRegistered {
-                    id: id,
-                    number: number,
-                },
+                Ok(_) => ServerMessage::PinRegistered { id, number },
                 Err(e) => ServerMessage::Error {
-                    id: id,
+                    id,
                     message: format!("{e:?}"),
                 },
             }
         }
 
         // Client asks to change a pin's level.
-        // TODO: call `set_pin_level` and reply `PinLevelChanged` or `Error`.
         ClientMessage::SetPinLevel { id, number, level } => {
             let result = controller_used.set_pin_level(number, level);
-            todo!()
+            match result {
+                Ok(_) => ServerMessage::PinLevelChanged { id, number, level },
+                Err(e) => ServerMessage::Error {
+                    id,
+                    message: format!("{e:?}"),
+                },
+            }
         }
 
         // Client asks for every pin the controller currently holds.
-        // TODO: collect the pins and reply `PinList`.
-        ClientMessage::ListPins { id: _ } => todo!(),
+        ClientMessage::ListPins { id } => {
+            let pins: Vec<VirtualPin> = controller_used.get_pins().cloned().collect();
+            ServerMessage::PinList { id, pins }
+        }
     }
 }
