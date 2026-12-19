@@ -46,4 +46,9 @@ pub enum ServerMessage {
         id: String,
         message: String,
     },
+
+    /// Reply to a message that could not be understood, so it has no `id` to echo back.
+    InvalidMessage {
+        message: String,
+    },
 }
