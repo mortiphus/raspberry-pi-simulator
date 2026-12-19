@@ -35,10 +35,7 @@ async fn register_pin_over_websocket_replies_pin_registered() {
     let url = start_server().await;
     let (mut socket, _) = connect_async(url).await.unwrap();
 
-    // Send a register request, exactly as a real client would.
-    let request =
-        r#"{"type":"register_pin","id":"1","number":17,"mode":"output","initial_level":"low"}"#;
-    socket.send(Message::Text(request.into())).await.unwrap();
+    let reply = send_and_receive(&mut socket, REGISTER_PIN_17).await;
 
     assert_eq!(reply, r#"{"type":"pin_registered","id":"1","number":17}"#);
 }
