@@ -23,8 +23,17 @@ use tokio::net::TcpListener;
 /// `Mutex` lets only one connection change the pins at a time.
 type SharedController = Arc<Mutex<GpioController>>;
 
-// Starts web server
+/// Starts the web server on the default address, `127.0.0.1:3000`.
 pub async fn run() -> std::io::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:3000").await?;
+    serve(listener).await
+}
+
+/// Serves WebSocket connections on a listener that is already bound.
+///
+/// The caller chooses the address. Tests bind port 0 so the operating system
+/// picks a free port, which keeps them from clashing with a running server.
+pub async fn serve(listener: TcpListener) -> std::io::Result<()> {
     // Create the one controller, empty, with no pins registered yet.
     let controller: SharedController = Arc::new(Mutex::new(GpioController::default()));
 
@@ -33,8 +42,7 @@ pub async fn run() -> std::io::Result<()> {
         .route("/ws", get(websocket_handler))
         .with_state(controller);
 
-    let listener = TcpListener::bind("127.0.0.1:3000").await?;
-    println!("Server is listening at http://127.0.0.1:3000");
+    println!("Server is listening at http://{}", listener.local_addr()?);
 
     axum::serve(listener, app).await
 }
