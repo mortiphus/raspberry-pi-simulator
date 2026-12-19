@@ -80,3 +80,30 @@ fn set_level_on_unregistered_pin_replies_error() {
     // No pin 99 exists, so the reply must be an error carrying the request's id.
     assert!(matches!(reply, ServerMessage::Error { id, .. } if id == "1"));
 }
+
+#[test]
+fn list_pins_replies_with_all_registered_pins() {
+    let mut controller = GpioController::default();
+
+    // Set up two registered pins.
+    handle_client_message(&mut controller, register_pin_message("1", 17));
+    handle_client_message(&mut controller, register_pin_message("2", 22));
+
+    let reply = handle_client_message(
+        &mut controller,
+        ClientMessage::ListPins {
+            id: "3".to_string(),
+        },
+    );
+
+    // The reply must be a `PinList`; any other reply fails the test.
+    let ServerMessage::PinList { id, pins } = reply else {
+        panic!("expected PinList, got {reply:?}");
+    };
+    assert_eq!(id, "3");
+
+    // Pins come back in no particular order, so sort the numbers before comparing.
+    let mut numbers: Vec<u32> = pins.iter().map(|pin| pin.number).collect();
+    numbers.sort();
+    assert_eq!(numbers, vec![17, 22]);
+}
