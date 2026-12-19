@@ -77,44 +77,14 @@ async fn websocket_handler(
     websocket.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
-// Waits for, receives & parses messages
+// Waits for messages from one client and answers each of them
 async fn handle_socket(mut socket: WebSocket, state: AppState) {
     while let Some(result) = socket.recv().await {
         match result {
             Ok(Message::Text(text)) => {
-                let parsed_message: serde_json::Result<ClientMessage> = serde_json::from_str(&text);
-
-                match parsed_message {
-                    Ok(message_received) => {
-                        // Lock the controller only while the handler runs.
-                        // The lock is released at the end of this block.
-                        let handled = {
-                            let mut controller = state.controller.lock().unwrap();
-                            handle_client_message(&mut controller, message_received)
-                        };
-
-                        // Announce a pin change to everyone. Sending fails only when
-                        // nobody is listening, which is fine, so the result is ignored.
-                        if let Some(event) = handled.event {
-                            let _ = state.events.send(event);
-                        }
-
-                        // Stop handling this connection if the client is gone.
-                        if !send_reply(&mut socket, &handled.reply).await {
-                            break;
-                        }
-                    }
-                    Err(message_failed) => {
-                        eprintln!("Message failed: {message_failed:?}");
-
-                        // Tell the client what was wrong, and keep the connection open.
-                        let reply = ServerMessage::InvalidMessage {
-                            message: message_failed.to_string(),
-                        };
-                        if !send_reply(&mut socket, &reply).await {
-                            break;
-                        }
-                    }
+                // Stop handling this connection if the client is gone.
+                if !handle_text_message(&mut socket, &state, &text).await {
+                    break;
                 }
             }
             Ok(Message::Close(_)) => break,
@@ -125,6 +95,44 @@ async fn handle_socket(mut socket: WebSocket, state: AppState) {
             }
         }
     }
+}
+
+/// Parses one text message from a client, handles it, and sends the reply.
+///
+/// Returns `false` if the client can no longer be reached, so the caller can
+/// stop handling the connection. Returns `true` otherwise.
+async fn handle_text_message(socket: &mut WebSocket, state: &AppState, text: &str) -> bool {
+    let parsed_message: serde_json::Result<ClientMessage> = serde_json::from_str(text);
+
+    // Work out the reply, whether or not the message could be understood.
+    let reply = match parsed_message {
+        Ok(message_received) => {
+            // Lock the controller only while the handler runs.
+            // The lock is released at the end of this block.
+            let handled = {
+                let mut controller = state.controller.lock().unwrap();
+                handle_client_message(&mut controller, message_received)
+            };
+
+            // Announce a pin change to everyone. Sending fails only when
+            // nobody is listening, which is fine, so the result is ignored.
+            if let Some(event) = handled.event {
+                let _ = state.events.send(event);
+            }
+
+            handled.reply
+        }
+        Err(message_failed) => {
+            eprintln!("Message failed: {message_failed:?}");
+
+            // Tell the client what was wrong. The connection stays open.
+            ServerMessage::InvalidMessage {
+                message: message_failed.to_string(),
+            }
+        }
+    };
+
+    send_reply(socket, &reply).await
 }
 
 /// Sends a reply to the client as JSON text.
