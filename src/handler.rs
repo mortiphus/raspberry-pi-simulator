@@ -1,8 +1,7 @@
 //! Turns messages received from clients into replies, using the GPIO controller.
 
 use crate::gpio::{GpioController, VirtualPin};
-use crate::protocol::ClientMessage;
-use crate::protocol::ServerMessage;
+use crate::protocol::{ClientMessage, ServerMessage};
 
 /// Turns a message from a client into a reply for that client.
 ///
