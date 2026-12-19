@@ -25,7 +25,7 @@ pub enum ClientMessage {
 }
 
 /// Messages sent from the server to WebSocket clients.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMessage {
     PinRegistered {
