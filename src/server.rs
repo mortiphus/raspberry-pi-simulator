@@ -65,7 +65,19 @@ async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
                             let mut controller = controller.lock().unwrap();
                             handle_client_message(&mut controller, message_received)
                         };
-                        println!("Reply: {reply:?}");
+
+                        // Turn the reply into JSON text and send it to the client.
+                        match serde_json::to_string(&reply) {
+                            Ok(json) => {
+                                // A failed send means the client is gone, so stop.
+                                if let Err(error) = socket.send(Message::Text(json.into())).await {
+                                    eprintln!("WebSocket send failed: {error}");
+                                    break;
+                                }
+                            }
+                            // Keep the connection open if one reply can't be built.
+                            Err(error) => eprintln!("Reply failed to serialize: {error}"),
+                        }
                     }
                     Err(message_failed) => eprintln!("Message failed: {message_failed:?}"),
                 }
