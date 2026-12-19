@@ -16,7 +16,7 @@ use axum::{
 use std::sync::{Arc, Mutex};
 
 use tokio::net::TcpListener;
-use tokio::sync::broadcast;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 /// The GPIO controller shared by all WebSocket connections.
 ///
@@ -77,21 +77,49 @@ async fn websocket_handler(
     websocket.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
-// Waits for messages from one client and answers each of them
+// Serves one client: answers its messages, and passes on pin events
 async fn handle_socket(mut socket: WebSocket, state: AppState) {
-    while let Some(result) = socket.recv().await {
-        match result {
-            Ok(Message::Text(text)) => {
-                // Stop handling this connection if the client is gone.
-                if !handle_text_message(&mut socket, &state, &text).await {
-                    break;
+    // Start listening for events as soon as the client connects, so none are missed.
+    let mut events = state.events.subscribe();
+
+    loop {
+        // Wait for whichever happens first: a message from the client,
+        // or an event announced by any connection.
+        tokio::select! {
+            incoming = socket.recv() => {
+                // `None` means the client has closed the connection.
+                let Some(result) = incoming else { break };
+
+                match result {
+                    Ok(Message::Text(text)) => {
+                        // Stop handling this connection if the client is gone.
+                        if !handle_text_message(&mut socket, &state, &text).await {
+                            break;
+                        }
+                    }
+                    Ok(Message::Close(_)) => break,
+                    Ok(_) => {}
+                    Err(error) => {
+                        eprintln!("WebSocket receive failed: {error}");
+                        break;
+                    }
                 }
             }
-            Ok(Message::Close(_)) => break,
-            Ok(_) => {}
-            Err(error) => {
-                eprintln!("WebSocket receive failed: {error}");
-                break;
+
+            event = events.recv() => {
+                match event {
+                    // Pass the event on to this client.
+                    Ok(event) => {
+                        if !send_reply(&mut socket, &event).await {
+                            break;
+                        }
+                    }
+                    // This client was too slow and missed some events. Carry on.
+                    Err(RecvError::Lagged(missed)) => {
+                        eprintln!("Client missed {missed} events");
+                    }
+                    Err(RecvError::Closed) => break,
+                }
             }
         }
     }
