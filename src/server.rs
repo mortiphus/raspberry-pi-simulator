@@ -71,7 +71,17 @@ async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
                             break;
                         }
                     }
-                    Err(message_failed) => eprintln!("Message failed: {message_failed:?}"),
+                    Err(message_failed) => {
+                        eprintln!("Message failed: {message_failed:?}");
+
+                        // Tell the client what was wrong, and keep the connection open.
+                        let reply = ServerMessage::InvalidMessage {
+                            message: message_failed.to_string(),
+                        };
+                        if !send_reply(&mut socket, &reply).await {
+                            break;
+                        }
+                    }
                 }
             }
             Ok(Message::Close(_)) => break,
