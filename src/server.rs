@@ -1,7 +1,7 @@
 // Web server
 use raspberry_pi_simulator::gpio::GpioController;
 use raspberry_pi_simulator::handler::handle_client_message;
-use raspberry_pi_simulator::protocol::ClientMessage;
+use raspberry_pi_simulator::protocol::{ClientMessage, ServerMessage};
 
 use axum::{
     Router,
@@ -66,17 +66,9 @@ async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
                             handle_client_message(&mut controller, message_received)
                         };
 
-                        // Turn the reply into JSON text and send it to the client.
-                        match serde_json::to_string(&reply) {
-                            Ok(json) => {
-                                // A failed send means the client is gone, so stop.
-                                if let Err(error) = socket.send(Message::Text(json.into())).await {
-                                    eprintln!("WebSocket send failed: {error}");
-                                    break;
-                                }
-                            }
-                            // Keep the connection open if one reply can't be built.
-                            Err(error) => eprintln!("Reply failed to serialize: {error}"),
+                        // Stop handling this connection if the client is gone.
+                        if !send_reply(&mut socket, &reply).await {
+                            break;
                         }
                     }
                     Err(message_failed) => eprintln!("Message failed: {message_failed:?}"),
@@ -90,4 +82,28 @@ async fn handle_socket(mut socket: WebSocket, controller: SharedController) {
             }
         }
     }
+}
+
+/// Sends a reply to the client as JSON text.
+///
+/// Returns `false` if the client can no longer be reached, so the caller can
+/// stop handling the connection. Returns `true` otherwise.
+async fn send_reply(socket: &mut WebSocket, reply: &ServerMessage) -> bool {
+    // Turn the reply into JSON text.
+    let json = match serde_json::to_string(reply) {
+        Ok(json) => json,
+        Err(error) => {
+            // Keep the connection open if one reply can't be built.
+            eprintln!("Reply failed to serialize: {error}");
+            return true;
+        }
+    };
+
+    // A failed send means the client is gone.
+    if let Err(error) = socket.send(Message::Text(json.into())).await {
+        eprintln!("WebSocket send failed: {error}");
+        return false;
+    }
+
+    true
 }
