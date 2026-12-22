@@ -1,8 +1,8 @@
 //! Runs ordered, timed changes on registered input pins.
 
+use serde::de;
 use std::sync::Mutex;
 use std::time::Duration;
-use serde::de;
 use tokio::sync::watch;
 
 use crate::gpio::{GpioController, GpioError, PinEdge, PinLevel, PinMode};
@@ -137,7 +137,6 @@ where
 fn validate_sequence(
     sequence: &SignalSequence,
     controller: &Mutex<GpioController>,
-
 ) -> Result<(), SequenceError> {
     let _controller = controller
         .lock()
@@ -149,7 +148,7 @@ fn validate_sequence(
             .ok_or(SequenceError::Gpio(GpioError::PinNotRegistered {
                 number: step.pin_number,
             }))?;
-        
+
         if pin.mode != PinMode::Input {
             return Err(SequenceError::PinIsNotInput {
                 number: step.pin_number,
@@ -158,4 +157,3 @@ fn validate_sequence(
     }
     Ok(())
 }
-
