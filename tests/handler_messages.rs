@@ -1,4 +1,5 @@
-/// Tests for how the handler replies to messages from clients.
+//! Tests the replies produced by the client-message handler.
+
 use raspberry_pi_simulator::gpio::{GpioController, PinEdge, PinLevel, PinMode};
 use raspberry_pi_simulator::handler::handle_client_message;
 use raspberry_pi_simulator::protocol::{ClientMessage, ServerMessage};

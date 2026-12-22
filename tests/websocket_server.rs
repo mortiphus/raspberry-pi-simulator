@@ -1,4 +1,5 @@
-/// End-to-end tests that talk to the real server over a real WebSocket.
+//! Tests server behavior over real WebSocket connections.
+
 use futures_util::{SinkExt, StreamExt};
 use raspberry_pi_simulator::server::serve;
 use std::time::Duration;
