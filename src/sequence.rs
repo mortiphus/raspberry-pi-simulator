@@ -2,6 +2,8 @@
 
 use std::sync::Mutex;
 use std::time::Duration;
+use serde::de;
+use tokio::sync::watch;
 
 use crate::gpio::{GpioController, GpioError, PinEdge, PinLevel, PinMode};
 
@@ -30,6 +32,7 @@ pub struct PinEdgeEvent {
 /// Errors that can stop a sequence before or during execution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SequenceError {
+    EmptySequence, // The sequence has no steps. Prevents from looping forever.
     PinIsNotInput { number: u32 },
     Gpio(GpioError),
     ControllerLockPoisoned,
@@ -47,24 +50,7 @@ pub async fn run_sequence<F>(
 where
     F: FnMut(PinEdgeEvent) + Send,
 {
-    {
-        let controller = controller
-            .lock()
-            .map_err(|_| SequenceError::ControllerLockPoisoned)?;
-
-        for step in &sequence.steps {
-            let pin = controller
-                .get_pin(step.pin_number)
-                .ok_or(SequenceError::Gpio(GpioError::PinNotRegistered {
-                    number: step.pin_number,
-                }))?;
-            if pin.mode != PinMode::Input {
-                return Err(SequenceError::PinIsNotInput {
-                    number: step.pin_number,
-                });
-            }
-        }
-    }
+    validate_sequence(sequence, controller)?;
 
     for (index, step) in sequence.steps.iter().enumerate() {
         let edge = {
@@ -90,3 +76,86 @@ where
 
     Ok(())
 }
+
+// Allows for repeating sequence execution until a stop signal is received.
+pub async fn repeat_sequence<F>(
+    sequence: &SignalSequence,
+    controller: &Mutex<GpioController>,
+    mut stop: watch::Receiver<bool>,
+    mut on_edge: F,
+) -> Result<(), SequenceError>
+where
+    F: FnMut(PinEdgeEvent) + Send,
+{
+    if sequence.steps.is_empty() {
+        return Err(SequenceError::EmptySequence);
+    }
+    validate_sequence(sequence, controller)?;
+
+    loop {
+        for step in &sequence.steps {
+            if *stop.borrow() {
+                return Ok(());
+            }
+            let edge = {
+                let mut controller = controller
+                    .lock()
+                    .map_err(|_| SequenceError::ControllerLockPoisoned)?;
+                controller
+                    .set_pin_level(step.pin_number, step.level)
+                    .map_err(SequenceError::Gpio)?
+            };
+            if let Some(edge) = edge {
+                on_edge(PinEdgeEvent {
+                    pin_number: step.pin_number,
+                    edge,
+                });
+            }
+            tokio::task::yield_now().await;
+
+            let delay = tokio::time::sleep(step.delay_after);
+            tokio::pin!(delay);
+
+            loop {
+                tokio::select! {
+                    biased;
+
+                    changed = stop.changed() => {
+                        if changed.is_err() || *stop.borrow() {
+                            return Ok(());
+                        }
+                    },
+                    _ = &mut delay => {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn validate_sequence(
+    sequence: &SignalSequence,
+    controller: &Mutex<GpioController>,
+
+) -> Result<(), SequenceError> {
+    let _controller = controller
+        .lock()
+        .map_err(|_| SequenceError::ControllerLockPoisoned)?;
+
+    for step in &sequence.steps {
+        let pin = _controller
+            .get_pin(step.pin_number)
+            .ok_or(SequenceError::Gpio(GpioError::PinNotRegistered {
+                number: step.pin_number,
+            }))?;
+        
+        if pin.mode != PinMode::Input {
+            return Err(SequenceError::PinIsNotInput {
+                number: step.pin_number,
+            });
+        }
+    }
+    Ok(())
+}
+
