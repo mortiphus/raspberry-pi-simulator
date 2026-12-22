@@ -1,4 +1,5 @@
-/// Tests for the JSON that the protocol messages turn into.
+//! Tests the JSON serialization of protocol messages.
+
 use raspberry_pi_simulator::gpio::PinEdge;
 use raspberry_pi_simulator::protocol::ServerMessage;
 

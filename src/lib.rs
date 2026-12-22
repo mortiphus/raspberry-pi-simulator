@@ -1,5 +1,8 @@
-/// The GPIO module provides functionality for managing virtual GPIO pins.
+//! Public modules for the Raspberry Pi simulator library.
+
 pub mod gpio;
 pub mod handler;
 pub mod protocol;
+pub mod sequence;
 pub mod server;
+pub mod websocket;

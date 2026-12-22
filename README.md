@@ -12,8 +12,9 @@ This project is in early development. It currently supports:
 - Detecting rising and falling level changes
 - Registering pins with unique numbers and looking them up
 - A local WebSocket API for registering pins, changing their levels, and listing them
+- Running ordered, timed signal changes on registered input pins through the library API
 
-There is no signal-sequence runner or application adapter yet.
+The sequence runner is not exposed through the WebSocket API yet, and there is no application adapter.
 
 ## Running the server
 

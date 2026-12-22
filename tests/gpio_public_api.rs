@@ -1,4 +1,5 @@
-/// Tests for the public API of the Raspberry Pi GPIO simulator.
+//! Tests the GPIO API as an external crate client.
+
 use raspberry_pi_simulator::gpio::{
     GpioController, GpioError, PinEdge, PinLevel, PinMode, VirtualPin,
 };
