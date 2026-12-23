@@ -157,3 +157,5 @@ fn validate_sequence(
     }
     Ok(())
 }
+#[cfg(test)]
+mod test;
