@@ -31,7 +31,7 @@ async fn stops_repeating_sequence_on_stop_signal() {
         steps: vec![SequenceStep {
             pin_number: 17,
             level: PinLevel::High,
-            // Leave time for the test to stop the repeating task.
+            // Keep the task waiting after the first step so the test can stop it.
             delay_after: Duration::from_secs(60),
         }],
     };
@@ -40,6 +40,7 @@ async fn stops_repeating_sequence_on_stop_signal() {
     let (started_sender, mut started_receiver) = tokio::sync::mpsc::unbounded_channel();
     let task_controller = std::sync::Arc::clone(&controller);
 
+    // Run the loop separately so the test can send its stop signal while it is active.
     let task = tokio::spawn(async move {
         sequence::repeat_sequence(&sequence, &task_controller, stop_receiver, move |_| {
             started_sender.send(()).unwrap()
@@ -47,9 +48,11 @@ async fn stops_repeating_sequence_on_stop_signal() {
         .await
     });
 
+    // Wait for the first step before stopping, so the test checks an active loop.
     started_receiver.recv().await.unwrap();
     stop_sender.send(true).unwrap();
 
+    // The loop should stop cleanly after applying the first step.
     assert_eq!(task.await.unwrap(), Ok(()));
     assert_eq!(
         controller.lock().unwrap().get_pin(17).unwrap().level,
