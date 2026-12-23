@@ -1,6 +1,5 @@
 //! Runs ordered, timed changes on registered input pins.
 
-use serde::de;
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::watch;
