@@ -5,4 +5,5 @@ pub mod handler;
 pub mod protocol;
 pub mod sequence;
 pub mod server;
+pub mod terminal;
 pub mod websocket;
