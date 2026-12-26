@@ -1,6 +1,6 @@
-//! Runs the Raspberry Pi GPIO simulator server.
+//! Runs the Raspberry Pi GPIO simulator in the terminal.
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    raspberry_pi_simulator::server::run().await
+    raspberry_pi_simulator::terminal::run().await
 }

@@ -12,17 +12,45 @@ This project is in early development. It currently supports:
 - Detecting rising and falling level changes
 - Registering pins with unique numbers and looking them up
 - A local WebSocket API for registering pins, changing their levels, and listing them
-- Running ordered, timed signal changes on registered input pins through the library API
+- Running ordered, timed signal changes on registered input pins, once or repeating until stopped
+- An interactive terminal app that exposes all of the above
 
-The sequence runner is not exposed through the WebSocket API yet, and there is no application adapter.
+There is no application adapter yet.
 
-## Running the server
+## Running the terminal app
 
 ```sh
 cargo run
 ```
 
-The server listens on `127.0.0.1:3000` and accepts WebSocket connections at `ws://127.0.0.1:3000/ws`. All connections share one set of pins. Pins are kept in memory, so they are lost when the server stops.
+Type commands at the `>` prompt:
+
+| Command | What it does |
+| --- | --- |
+| `register <pin> <input\|output> [low\|high]` | Add a pin. It starts low unless you say otherwise. |
+| `set <pin> <low\|high>` | Change a pin's level and print the edge, if any. |
+| `list` | Show all pins. |
+| `run <pin>=<level>[:<ms>] ...` | Play a sequence on input pins once. Each step waits `<ms>` milliseconds before the next. |
+| `repeat <pin>=<level>[:<ms>] ...` | Loop a sequence in the background. |
+| `stop` | Stop a repeating sequence. |
+| `help`, `quit` | Show help, or leave. |
+
+Example session:
+
+```
+> register 17 input
+registered pin 17
+> run 17=high:500 17=low
+pin 17: rising edge
+pin 17: falling edge
+sequence finished
+```
+
+Pins are kept in memory, so they are lost when you quit.
+
+## Running the WebSocket server
+
+The WebSocket server is still in the library (`raspberry_pi_simulator::server::run`) but `cargo run` no longer starts it. It listens on `127.0.0.1:3000` and accepts WebSocket connections at `ws://127.0.0.1:3000/ws`. All connections share one set of pins. Pins are kept in memory, so they are lost when the server stops.
 
 ## WebSocket API
 
