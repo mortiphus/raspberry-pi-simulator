@@ -101,3 +101,22 @@ fn blink_rejects_missing_or_extreme_times() {
     assert!(parse_command("blink 17 500 0").is_err());
     assert!(parse_command("blink 17 500 86400001").is_err());
 }
+
+#[test]
+fn settings_commands_parse() {
+    assert_eq!(parse_command("settings"), Ok(Some(Command::ShowSettings)));
+    assert_eq!(
+        parse_command("settings folder off"),
+        Ok(Some(Command::FolderOff))
+    );
+    assert_eq!(
+        parse_command("settings folder C:\\my pins"),
+        Ok(Some(Command::SetFolder(PathBuf::from("C:\\my pins"))))
+    );
+}
+
+#[test]
+fn settings_folder_needs_a_path() {
+    assert!(parse_command("settings folder").is_err());
+    assert!(parse_command("settings colour red").is_err());
+}

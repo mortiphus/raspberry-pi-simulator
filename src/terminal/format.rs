@@ -14,6 +14,9 @@ Commands:
   blink <pin> <high ms> <low ms>             keep switching a pin
   blink <pin> off                            stop switching a pin
   stop                                       stop everything that repeats
+  settings                                   show the settings
+  settings folder <path>                     write each pin to <path>/pin<N>.txt
+  settings folder off                        stop writing pin files
   help                                       show this help
   quit                                       leave the simulator
 

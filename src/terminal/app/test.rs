@@ -118,3 +118,37 @@ async fn blink_off_set_and_stop_all_end_blinking() {
         assert!(!session.is_blinking(17), "{ending}");
     }
 }
+
+#[tokio::test]
+async fn folder_setting_writes_pin_files() {
+    let folder = std::env::temp_dir().join(format!("pi-sim-app-{}", std::process::id()));
+    let (mut session, mut lines) = new_session();
+    type_line(&mut session, &mut lines, "register 17 output").await;
+
+    let command = format!("settings folder {}", folder.display());
+    let out = type_line(&mut session, &mut lines, &command).await;
+    assert_eq!(out, [format!("pin files folder: {}", folder.display())]);
+
+    type_line(&mut session, &mut lines, "set 17 high").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let text = std::fs::read_to_string(folder.join("pin17.txt")).unwrap();
+    assert_eq!(text, "1");
+
+    let out = type_line(&mut session, &mut lines, "settings folder off").await;
+    assert_eq!(out, ["pin files folder: off"]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn folder_setting_is_remembered_between_runs() {
+    let file = std::env::temp_dir().join(format!("pi-sim-remember-{}.json", std::process::id()));
+    let (output, mut lines) = mpsc::unbounded_channel();
+    let mut first = Session::with_settings_file(output, &file);
+    type_line(&mut first, &mut lines, "settings folder somewhere").await;
+
+    let (output, mut lines) = mpsc::unbounded_channel();
+    let mut second = Session::with_settings_file(output, &file);
+    let out = type_line(&mut second, &mut lines, "settings").await;
+    assert_eq!(out, ["pin files folder: somewhere"]);
+    std::fs::remove_file(&file).unwrap();
+}

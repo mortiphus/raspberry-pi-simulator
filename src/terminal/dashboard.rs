@@ -1,5 +1,6 @@
 //! Runs the full-screen dashboard: draws the screen and reacts to keys and clicks.
 
+use std::path::Path;
 use std::time::Duration;
 
 use ratatui::crossterm::event::{
@@ -8,6 +9,8 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::execute;
 use ratatui::layout::Position;
 use tokio::sync::mpsc;
+
+use crate::settings::SETTINGS_FILE;
 
 use super::app::Session;
 use super::command::{Command, parse_command};
@@ -50,7 +53,7 @@ impl Drop for MouseCapture {
 
 async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<()> {
     let (output, mut session_lines) = mpsc::unbounded_channel();
-    let mut session = Session::new(output);
+    let mut session = Session::with_settings_file(output, Path::new(SETTINGS_FILE));
     let mut events = read_events_in_background();
     let mut input = InputLine::default();
     let mut controls = Controls::default();

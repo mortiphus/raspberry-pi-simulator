@@ -47,7 +47,16 @@ Commands:
 | `blink <pin> <high ms> <low ms>` | Keep switching a pin between high and low. Times go from 50 ms to 24 hours. |
 | `blink <pin> off` | Stop switching a pin. |
 | `stop` | Stop a repeating sequence and every switching pin. |
+| `settings` | Show the settings. |
+| `settings folder <path>` | Write each pin's level to `<path>/pin<N>.txt`. |
+| `settings folder off` | Stop writing pin files. |
 | `help`, `quit` | Show help, or leave. |
+
+## Pin files
+
+Set a folder and the simulator keeps one text file per pin in it. Pin 17 is `pin17.txt`, holding `1` for high or `0` for low. The file is rewritten within about 20 ms of any change, whether you click, type `set`, or a sequence or switching pin causes it. A program under test can read these files as if they were the Pi's pins.
+
+The folder is saved in `pi-simulator-settings.json` in the directory you start the simulator from, and is used again next time. If a file cannot be written, the simulator says why and stops writing until you set the folder again.
 
 Example session:
 
