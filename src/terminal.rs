@@ -5,6 +5,7 @@
 
 mod app;
 mod command;
+mod controls;
 mod dashboard;
 mod format;
 mod input;

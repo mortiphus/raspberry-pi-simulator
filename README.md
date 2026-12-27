@@ -23,7 +23,11 @@ There is no application adapter yet.
 cargo run
 ```
 
-This opens a full-screen dashboard with a live pin table, an event log and a command line. Tab completes command names, the up and down arrows recall earlier commands, Esc clears the line and Ctrl-C quits. If input or output is piped, the app uses a plain `>` prompt instead.
+This opens a full-screen dashboard with a live pin table, an event log and a command line. Tab completes command names, the up and down arrows recall earlier commands, Esc clears the line and Ctrl-C quits.
+
+You can also use the mouse. Click a pin to select it, then click **Set high** or **Set low**. **Add pin** opens a form with dropdown menus, and the wheel scrolls long lists. Hold Shift (Option in some Mac terminals) to select text.
+
+If input or output is piped, the app uses a plain `>` prompt instead.
 
 Commands:
 

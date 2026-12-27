@@ -1,13 +1,18 @@
-//! Runs the full-screen dashboard: draws the screen and reacts to keys.
+//! Runs the full-screen dashboard: draws the screen and reacts to keys and clicks.
 
 use std::time::Duration;
 
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, MouseButton,
+    MouseEventKind,
+};
+use ratatui::crossterm::execute;
 use tokio::sync::mpsc;
 
 use super::app::Session;
 use super::command::{Command, parse_command};
-use super::input::{InputLine, KeyOutcome, handle_key};
+use super::controls::{Controls, handle_mouse};
+use super::input::{InputLine, Outcome, handle_key};
 use super::view::{ViewState, draw};
 
 /// The log keeps this many lines. Older ones are dropped.
@@ -21,16 +26,35 @@ const REDRAW_EVERY: Duration = Duration::from_millis(100);
 pub async fn run() -> std::io::Result<()> {
     // `init` also makes a crash restore the terminal before printing.
     let mut terminal = ratatui::init();
-    let result = event_loop(&mut terminal).await;
+    let result = run_with_mouse(&mut terminal).await;
     ratatui::restore();
     result
+}
+
+async fn run_with_mouse(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<()> {
+    execute!(std::io::stdout(), EnableMouseCapture)?;
+    let _mouse_capture = MouseCapture;
+    event_loop(terminal).await
+}
+
+/// Gives the mouse back to the terminal when dropped, even after a crash.
+/// Otherwise every later click would print stray characters in the shell.
+struct MouseCapture;
+
+impl Drop for MouseCapture {
+    fn drop(&mut self) {
+        // Nothing useful can be done if the terminal is already gone.
+        let _ = execute!(std::io::stdout(), DisableMouseCapture);
+    }
 }
 
 async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<()> {
     let (output, mut session_lines) = mpsc::unbounded_channel();
     let mut session = Session::new(output);
-    let mut key_events = read_keys_in_background();
+    let mut events = read_events_in_background();
     let mut input = InputLine::default();
+    let mut controls = Controls::default();
+    let mut click_areas = Vec::new();
     let mut log = vec!["Type 'help' for commands.".to_string()];
     let mut redraw = tokio::time::interval(REDRAW_EVERY);
 
@@ -40,23 +64,36 @@ async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<
             pins: &pins,
             log: &log,
             input: &input,
+            controls: &controls,
             is_repeating: session.is_repeating(),
         };
-        terminal.draw(|frame| draw(frame, &state))?;
+        terminal.draw(|frame| click_areas = draw(frame, &state))?;
 
         tokio::select! {
-            key = key_events.recv() => {
+            event = events.recv() => {
                 // The reader thread only stops if the terminal fails.
-                let Some(key) = key else { break };
-                match handle_key(&mut input, key) {
-                    KeyOutcome::Quit => break,
-                    KeyOutcome::Submit(line) => {
+                let Some(event) = event else { break };
+                let outcome = match event {
+                    // Esc closes the form first, and clears the line otherwise.
+                    Event::Key(key) if key.code == KeyCode::Esc && controls.form.is_some() => {
+                        controls.form = None;
+                        Outcome::Nothing
+                    }
+                    Event::Key(key) => handle_key(&mut input, key),
+                    Event::Mouse(mouse) => {
+                        handle_mouse(&mut controls, &click_areas, &pins, mouse)
+                    }
+                    _ => Outcome::Nothing,
+                };
+                match outcome {
+                    Outcome::Quit => break,
+                    Outcome::Submit(line) => {
                         log_line(&mut log, format!("> {line}"));
                         if !run_line(&mut session, &line, &mut log).await {
                             break;
                         }
                     }
-                    KeyOutcome::Nothing => {}
+                    Outcome::Nothing => {}
                 }
             }
             Some(text) = session_lines.recv() => add_text(&mut log, &text),
@@ -93,25 +130,38 @@ fn log_line(log: &mut Vec<String>, line: String) {
     }
 }
 
-// Reading keys blocks, so it gets its own thread and sends keys over a channel.
-fn read_keys_in_background() -> mpsc::UnboundedReceiver<event::KeyEvent> {
+// Reading events blocks, so it gets its own thread and sends them over a channel.
+fn read_events_in_background() -> mpsc::UnboundedReceiver<Event> {
     let (sender, receiver) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
-        // Stop when the dashboard has gone away and nobody reads the keys.
+        // Stop when the dashboard has gone away and nobody reads the events.
         while !sender.is_closed() {
             // Waking up regularly lets the loop notice a closed channel.
             let ready = event::poll(Duration::from_millis(200)).unwrap_or(false);
             if !ready {
                 continue;
             }
-            // Ignore key releases, which some terminals report as well.
-            if let Ok(Event::Key(key)) = event::read()
-                && key.kind == KeyEventKind::Press
-                && sender.send(key).is_err()
+            if let Ok(event) = event::read()
+                && is_wanted(&event)
+                && sender.send(event).is_err()
             {
                 break;
             }
         }
     });
     receiver
+}
+
+// Skips key releases and plain mouse movement, which would only cause redraws.
+fn is_wanted(event: &Event) -> bool {
+    match event {
+        Event::Key(key) => key.kind == KeyEventKind::Press,
+        Event::Mouse(mouse) => matches!(
+            mouse.kind,
+            MouseEventKind::Up(MouseButton::Left)
+                | MouseEventKind::ScrollUp
+                | MouseEventKind::ScrollDown
+        ),
+        _ => false,
+    }
 }
