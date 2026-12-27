@@ -7,10 +7,10 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::gpio::GpioController;
+use crate::gpio::{GpioController, VirtualPin};
 use crate::handler::handle_client_message;
 use crate::protocol::ClientMessage;
-use crate::sequence::{PinEdgeEvent, SequenceError, SignalSequence, repeat_sequence, run_sequence};
+use crate::sequence::{PinEdgeEvent, SignalSequence, repeat_sequence, run_sequence};
 
 use super::command::{Command, parse_command};
 use super::format::{HELP_TEXT, format_message, format_sequence_error};
@@ -102,12 +102,27 @@ impl Session {
     }
 
     async fn run_once(&self, sequence: SignalSequence) {
-        let on_edge = edge_printer(self.output.clone());
-        let result = run_sequence(&sequence, &self.controller, on_edge).await;
-        match result {
-            Ok(()) => self.print("sequence finished"),
-            Err(error) => self.print_sequence_error(&error),
-        }
+        play_once(&self.controller, &self.output, &sequence).await;
+    }
+
+    /// Plays a sequence once in the background, so the caller keeps going.
+    /// The full-screen dashboard uses this to stay responsive.
+    pub fn spawn_run(&self, sequence: SignalSequence) {
+        let controller = Arc::clone(&self.controller);
+        let output = self.output.clone();
+        tokio::spawn(async move {
+            play_once(&controller, &output, &sequence).await;
+        });
+    }
+
+    /// Returns a copy of every pin, sorted by pin number.
+    pub fn pins(&self) -> Vec<VirtualPin> {
+        let Ok(controller) = self.controller.lock() else {
+            return Vec::new();
+        };
+        let mut pins: Vec<VirtualPin> = controller.get_pins().copied().collect();
+        pins.sort_by_key(|pin| pin.number);
+        pins
     }
 
     fn start_repeating(&mut self, sequence: SignalSequence) {
@@ -139,16 +154,27 @@ impl Session {
     }
 
     // A repeating sequence that failed has finished, so it no longer counts.
-    fn is_repeating(&self) -> bool {
+    pub fn is_repeating(&self) -> bool {
         match &self.repeating {
             Some(repeating) => !repeating.task.is_finished(),
             None => false,
         }
     }
+}
 
-    fn print_sequence_error(&self, error: &SequenceError) {
-        self.print(&format!("error: {}", format_sequence_error(error)));
-    }
+// Plays a sequence once and reports how it ended.
+async fn play_once(
+    controller: &Mutex<GpioController>,
+    output: &mpsc::UnboundedSender<String>,
+    sequence: &SignalSequence,
+) {
+    let on_edge = edge_printer(output.clone());
+    let text = match run_sequence(sequence, controller, on_edge).await {
+        Ok(()) => "sequence finished".to_string(),
+        Err(error) => format!("error: {}", format_sequence_error(&error)),
+    };
+    // The receiver only closes when the session is shutting down.
+    let _ = output.send(text);
 }
 
 /// Builds the callback that prints each edge a sequence causes.
@@ -162,8 +188,8 @@ fn edge_printer(output: mpsc::UnboundedSender<String>) -> impl FnMut(PinEdgeEven
     }
 }
 
-/// Runs the interactive terminal until the user quits or input ends.
-pub async fn run() -> std::io::Result<()> {
+/// Runs the plain line-by-line terminal until the user quits or input ends.
+pub async fn run_plain() -> std::io::Result<()> {
     let (output, mut lines_to_print) = mpsc::unbounded_channel::<String>();
     let printer = tokio::spawn(async move {
         while let Some(line) = lines_to_print.recv().await {
