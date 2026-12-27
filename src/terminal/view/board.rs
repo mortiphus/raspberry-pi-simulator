@@ -108,7 +108,8 @@ fn pin_style(header_pin: HeaderPin, pins: &[VirtualPin]) -> Style {
     match level {
         Some(PinLevel::High) => high_style(),
         Some(PinLevel::Low) => low_style(),
-        None => Style::new(),
+        // Without a color it would look dim, like a pin that cannot be used.
+        None => Style::new().fg(Color::Reset),
     }
 }
 
