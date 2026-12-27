@@ -7,11 +7,11 @@ const COMMAND_NAMES: [&str; 8] = [
     "help", "list", "quit", "register", "repeat", "run", "set", "stop",
 ];
 
-/// What the dashboard should do after a key press.
+/// What the dashboard should do after a key press or click.
 #[derive(Debug, PartialEq, Eq)]
-pub enum KeyOutcome {
+pub enum Outcome {
     Nothing,
-    /// The user pressed Enter. Holds the finished line.
+    /// Run this command line, typed or made by a click.
     Submit(String),
     Quit,
 }
@@ -122,12 +122,12 @@ impl InputLine {
 }
 
 /// Applies one key press to the line.
-pub fn handle_key(input: &mut InputLine, key: KeyEvent) -> KeyOutcome {
+pub fn handle_key(input: &mut InputLine, key: KeyEvent) -> Outcome {
     let control = key.modifiers.contains(KeyModifiers::CONTROL);
     match key.code {
-        KeyCode::Char('c' | 'd') if control => return KeyOutcome::Quit,
+        KeyCode::Char('c' | 'd') if control => return Outcome::Quit,
         KeyCode::Char(letter) if !control => input.insert(letter),
-        KeyCode::Enter => return KeyOutcome::Submit(input.submit()),
+        KeyCode::Enter => return Outcome::Submit(input.submit()),
         KeyCode::Backspace => input.backspace(),
         KeyCode::Delete => input.delete(),
         KeyCode::Left => input.cursor = input.cursor.saturating_sub(1),
@@ -140,7 +140,7 @@ pub fn handle_key(input: &mut InputLine, key: KeyEvent) -> KeyOutcome {
         KeyCode::Esc => input.set_text(""),
         _ => {}
     }
-    KeyOutcome::Nothing
+    Outcome::Nothing
 }
 
 #[cfg(test)]
