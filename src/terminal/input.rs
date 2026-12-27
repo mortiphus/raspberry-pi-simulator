@@ -3,16 +3,18 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// Words the first part of a line can complete to.
-const COMMAND_NAMES: [&str; 8] = [
-    "help", "list", "quit", "register", "repeat", "run", "set", "stop",
+const COMMAND_NAMES: [&str; 9] = [
+    "blink", "help", "list", "quit", "register", "repeat", "run", "set", "stop",
 ];
 
 /// What the dashboard should do after a key press or click.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     Nothing,
-    /// Run this command line, typed or made by a click.
-    Submit(String),
+    /// Run these command lines, typed or made by a click.
+    Submit(Vec<String>),
+    /// Tell the user what went wrong.
+    ShowError(String),
     Quit,
 }
 
@@ -127,7 +129,7 @@ pub fn handle_key(input: &mut InputLine, key: KeyEvent) -> Outcome {
     match key.code {
         KeyCode::Char('c' | 'd') if control => return Outcome::Quit,
         KeyCode::Char(letter) if !control => input.insert(letter),
-        KeyCode::Enter => return Outcome::Submit(input.submit()),
+        KeyCode::Enter => return Outcome::Submit(vec![input.submit()]),
         KeyCode::Backspace => input.backspace(),
         KeyCode::Delete => input.delete(),
         KeyCode::Left => input.cursor = input.cursor.saturating_sub(1),

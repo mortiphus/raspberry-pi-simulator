@@ -2,7 +2,8 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use super::*;
-use crate::terminal::controls::{AddPinForm, Field, OpenMenu};
+use crate::gpio::{PinLevel, PinMode};
+use crate::terminal::controls::{Field, field_options};
 
 // Draws one frame on a fake screen. Returns its rows and click areas.
 fn render_with(
@@ -17,6 +18,7 @@ fn render_with(
         input: &InputLine::default(),
         controls,
         is_repeating: false,
+        is_blinking: false,
     };
     let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
     let mut areas = Vec::new();
@@ -58,20 +60,21 @@ fn input_pins(count: u32) -> Vec<VirtualPin> {
         .collect()
 }
 
-fn form_with_menu(field: Field) -> Controls {
+fn controls_with_menu(field: Field) -> Controls {
     Controls {
-        form: Some(AddPinForm {
-            number: "0".to_string(),
-            mode: "input".to_string(),
-            level: "low".to_string(),
-            menu: Some(OpenMenu { field, scroll: 3 }),
-        }),
+        selected_pin: Some(17),
+        open_menu: Some(field),
         ..Controls::default()
     }
 }
 
+fn find_area(areas: &[ClickArea], target: Target) -> Rect {
+    let found = areas.iter().find(|area| area.target == target);
+    found.expect("target should be on screen").area
+}
+
 #[test]
-fn pins_and_log_lines_appear_on_screen() {
+fn board_and_log_lines_appear_on_screen() {
     let pins = [VirtualPin {
         number: 17,
         mode: PinMode::Output,
@@ -80,9 +83,7 @@ fn pins_and_log_lines_appear_on_screen() {
     let log = ["registered pin 17".to_string()];
     let screen = render(&pins, &log).join("\n");
 
-    assert!(screen.contains("Pins"));
-    assert!(screen.contains("17"));
-    assert!(screen.contains("● high"));
+    assert!(screen.contains("Raspberry Pi"));
     assert!(screen.contains("registered pin 17"));
 }
 
@@ -108,42 +109,51 @@ fn button_areas_match_where_the_labels_are_drawn() {
 }
 
 #[test]
-fn pin_areas_follow_the_scroll_position() {
-    let controls = Controls {
-        pin_scroll: 5,
-        ..Controls::default()
-    };
-    let (rows, areas) = render_with(&input_pins(28), &[], &controls, (80, 24));
-    assert_eq!(areas[0].target, Target::Pin(5));
-    assert!(text_in(&rows, areas[0].area).starts_with("5 "));
+fn every_gpio_pin_can_be_clicked_where_its_number_is_drawn() {
+    let (rows, areas) = render_with(&[], &[], &Controls::default(), (80, 24));
+    for number in 0..=27 {
+        let area = find_area(&areas, Target::Pin(number));
+        assert_eq!(text_in(&rows, area).trim(), number.to_string());
+    }
 }
 
 #[test]
-fn menu_areas_match_their_options_and_block_the_dashboard() {
-    let controls = form_with_menu(Field::Number);
-    let (rows, areas) = render_with(&[], &[], &controls, (80, 24));
+fn panel_shows_the_selected_pin() {
+    let pins = [VirtualPin {
+        number: 17,
+        mode: PinMode::Output,
+        level: PinLevel::High,
+    }];
+    let controls = Controls {
+        selected_pin: Some(17),
+        ..Controls::default()
+    };
+    let (rows, areas) = render_with(&pins, &[], &controls, (80, 24));
+    let screen = rows.join("\n");
 
-    let items: Vec<&ClickArea> = areas
-        .iter()
-        .filter(|area| matches!(area.target, Target::MenuItem(_)))
-        .collect();
-    assert_eq!(items.len(), 8);
-    assert_eq!(items[0].target, Target::MenuItem(3));
-    assert_eq!(text_in(&rows, items[0].area).trim(), "3");
-    assert!(
-        !areas
-            .iter()
-            .any(|area| matches!(area.target, Target::Button(_)))
-    );
+    assert!(screen.contains("GPIO 17 (header pin 11)"));
+    assert!(screen.contains("● high"));
+    let start = find_area(&areas, Target::Button(Button::StartSwitching));
+    assert_eq!(text_in(&rows, start).trim(), "Start switching");
+}
+
+#[test]
+fn every_menu_item_fits_on_a_normal_screen() {
+    for field in [Field::Mode, Field::HighTime, Field::LowTime] {
+        let (rows, areas) = render_with(&[], &[], &controls_with_menu(field), (80, 24));
+        for (index, option) in field_options(field).iter().enumerate() {
+            let area = find_area(&areas, Target::MenuItem(index));
+            assert_eq!(text_in(&rows, area).trim(), option);
+        }
+    }
 }
 
 #[test]
 fn tiny_windows_do_not_crash() {
-    for width in 1..40 {
-        for height in 1..20 {
-            let controls = form_with_menu(Field::Number);
+    for width in (1..90).step_by(3) {
+        for height in 1..26 {
+            let controls = controls_with_menu(Field::LowTime);
             render_with(&input_pins(3), &[], &controls, (width, height));
-            render_with(&input_pins(3), &[], &Controls::default(), (width, height));
         }
     }
 }

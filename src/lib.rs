@@ -1,5 +1,6 @@
 //! Public modules for the Raspberry Pi simulator library.
 
+pub mod blink;
 pub mod gpio;
 pub mod handler;
 pub mod protocol;

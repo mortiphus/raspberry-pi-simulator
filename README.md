@@ -23,9 +23,15 @@ There is no application adapter yet.
 cargo run
 ```
 
-This opens a full-screen dashboard with a live pin table, an event log and a command line. Tab completes command names, the up and down arrows recall earlier commands, Esc clears the line and Ctrl-C quits.
+This opens a full-screen dashboard with a drawing of the Raspberry Pi board, an event log and a command line. Use a window of at least 80 by 24 characters. Tab completes command names, the up and down arrows recall earlier commands, Esc clears the line and Ctrl-C quits.
 
-You can also use the mouse. Click a pin to select it, then click **Set high** or **Set low**. **Add pin** opens a form with dropdown menus, and the wheel scrolls long lists. Hold Shift (Option in some Mac terminals) to select text.
+The numbers on the board are GPIO numbers. Click one to control that pin:
+
+- **High** and **Low** set its level.
+- **Start switching** keeps switching it between high and low. Pick how long it stays at each level from the dropdowns, or click the time and type your own, in seconds.
+- **Update** applies new times to a pin that is already switching, and **Stop** ends it.
+
+Each pin can switch at its own pace. **Stop all** stops every pin and any repeating sequence. Switching is shown on the board but not in the event log. Hold Shift (Option in some Mac terminals) to select text.
 
 If input or output is piped, the app uses a plain `>` prompt instead.
 
@@ -38,7 +44,9 @@ Commands:
 | `list` | Show all pins. |
 | `run <pin>=<level>[:<ms>] ...` | Play a sequence on input pins once. Each step waits `<ms>` milliseconds before the next. |
 | `repeat <pin>=<level>[:<ms>] ...` | Loop a sequence in the background. |
-| `stop` | Stop a repeating sequence. |
+| `blink <pin> <high ms> <low ms>` | Keep switching a pin between high and low. Times go from 50 ms to 24 hours. |
+| `blink <pin> off` | Stop switching a pin. |
+| `stop` | Stop a repeating sequence and every switching pin. |
 | `help`, `quit` | Show help, or leave. |
 
 Example session:
