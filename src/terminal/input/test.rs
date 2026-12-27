@@ -16,7 +16,7 @@ fn typing_and_enter_submit_the_line() {
     type_text(&mut input, "list");
     assert_eq!(
         press(&mut input, KeyCode::Enter),
-        Outcome::Submit("list".into())
+        Outcome::Submit(vec!["list".into()])
     );
     assert_eq!(input.text(), "");
 }
