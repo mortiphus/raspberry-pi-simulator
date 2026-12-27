@@ -1,141 +1,152 @@
-use ratatui::crossterm::event::KeyModifiers;
-
 use super::*;
 use crate::gpio::{PinLevel, PinMode};
 
-fn pins(numbers: std::ops::Range<u32>) -> Vec<VirtualPin> {
-    numbers
-        .map(|number| VirtualPin {
-            number,
-            mode: PinMode::Input,
-            level: PinLevel::Low,
-        })
-        .collect()
+// Clicks a target by giving it an area of its own.
+fn click(controls: &mut Controls, target: Target, pins: &[VirtualPin]) -> Outcome {
+    let areas = [ClickArea {
+        area: Rect::new(0, 0, 1, 1),
+        target,
+    }];
+    handle_click(controls, &areas, pins, Position::new(0, 0))
 }
 
-fn click_target(controls: &mut Controls, target: Target, pins: &[VirtualPin]) -> Outcome {
-    click(controls, Some(target), pins)
+fn type_time(controls: &mut Controls, field: Field, text: &str) -> Outcome {
+    click(controls, Target::TimeBox(field), &[]);
+    for letter in text.chars() {
+        press(controls, KeyCode::Char(letter));
+    }
+    press(controls, KeyCode::Enter).unwrap()
 }
 
-fn mouse_event(kind: MouseEventKind) -> MouseEvent {
-    MouseEvent {
-        kind,
-        column: 0,
-        row: 0,
-        modifiers: KeyModifiers::NONE,
+fn press(controls: &mut Controls, code: KeyCode) -> Option<Outcome> {
+    handle_panel_key(controls, KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+fn with_selected_pin(number: u32) -> Controls {
+    Controls {
+        selected_pin: Some(number),
+        ..Controls::default()
     }
 }
 
+fn submit(lines: &[&str]) -> Outcome {
+    Outcome::Submit(lines.iter().map(|line| line.to_string()).collect())
+}
+
+const START: Target = Target::Button(Button::StartSwitching);
+
 #[test]
-fn set_buttons_need_a_selected_pin() {
+fn starting_an_unused_pin_sets_it_up_first() {
     let mut controls = Controls::default();
-    let pins = pins(4..5);
-    let set_high = Target::Button(Button::SetHigh);
+    assert_eq!(click(&mut controls, START, &[]), Outcome::Nothing);
+
+    click(&mut controls, Target::Pin(17), &[]);
     assert_eq!(
-        click_target(&mut controls, set_high, &pins),
+        click(&mut controls, START, &[]),
+        submit(&["register 17 output", "blink 17 500 500"])
+    );
+}
+
+#[test]
+fn a_pin_in_use_is_not_set_up_again() {
+    let mut controls = with_selected_pin(4);
+    let pins = [VirtualPin {
+        number: 4,
+        mode: PinMode::Input,
+        level: PinLevel::Low,
+    }];
+    let high = Target::Button(Button::SetHigh);
+    assert_eq!(click(&mut controls, high, &pins), submit(&["set 4 high"]));
+}
+
+#[test]
+fn dropdown_choices_change_the_command() {
+    let mut controls = with_selected_pin(17);
+    click(&mut controls, Target::Dropdown(Field::Mode), &[]);
+    click(&mut controls, Target::MenuItem(1), &[]);
+    click(&mut controls, Target::Dropdown(Field::HighTime), &[]);
+    click(&mut controls, Target::MenuItem(4), &[]);
+
+    assert_eq!(
+        click(&mut controls, START, &[]),
+        submit(&["register 17 input", "blink 17 2000 500"])
+    );
+}
+
+#[test]
+fn typed_times_are_in_seconds() {
+    let mut controls = with_selected_pin(17);
+    assert_eq!(
+        type_time(&mut controls, Field::LowTime, "1.25"),
         Outcome::Nothing
     );
+    assert_eq!(controls.settings().low_time, Duration::from_millis(1250));
+}
 
-    click_target(&mut controls, Target::Pin(4), &pins);
+#[test]
+fn clicking_start_saves_the_time_being_typed() {
+    let mut controls = with_selected_pin(17);
+    click(&mut controls, Target::TimeBox(Field::HighTime), &[]);
+    press(&mut controls, KeyCode::Char('3'));
     assert_eq!(
-        click_target(&mut controls, set_high, &pins),
-        Outcome::Submit("set 4 high".to_string())
+        click(&mut controls, START, &[]),
+        submit(&["register 17 output", "blink 17 3000 500"])
     );
 }
 
 #[test]
-fn form_choices_become_a_register_command() {
-    let mut controls = Controls::default();
-    let pins = pins(0..2);
-    click_target(&mut controls, Target::Button(Button::AddPin), &pins);
-
-    // Pins 0 and 1 are taken, so entry 1 in the menu is pin 3.
-    click_target(&mut controls, Target::Field(Field::Number), &pins);
-    click_target(&mut controls, Target::MenuItem(1), &pins);
-    click_target(&mut controls, Target::Field(Field::Mode), &pins);
-    click_target(&mut controls, Target::MenuItem(1), &pins);
-
-    assert_eq!(
-        click_target(&mut controls, Target::ConfirmForm, &pins),
-        Outcome::Submit("register 3 output low".to_string())
-    );
-    assert!(controls.form.is_none());
-    assert_eq!(controls.selected_pin, Some(3));
+fn bad_times_show_an_error_and_keep_the_old_time() {
+    let mut controls = with_selected_pin(17);
+    for text in ["0", "1.2.3", ".", "9999999"] {
+        let outcome = type_time(&mut controls, Field::HighTime, text);
+        assert!(matches!(outcome, Outcome::ShowError(_)), "{text}");
+    }
+    assert_eq!(controls.settings(), PinSettings::default());
 }
 
 #[test]
-fn confirming_does_nothing_when_every_number_is_taken() {
-    let mut controls = Controls::default();
-    let pins = pins(0..LAST_GPIO_NUMBER + 1);
-    click_target(&mut controls, Target::Button(Button::AddPin), &pins);
-    assert_eq!(
-        click_target(&mut controls, Target::ConfirmForm, &pins),
-        Outcome::Nothing
-    );
+fn escape_cancels_typing_and_an_empty_box_keeps_the_time() {
+    let mut controls = with_selected_pin(17);
+    click(&mut controls, Target::TimeBox(Field::HighTime), &[]);
+    press(&mut controls, KeyCode::Char('9'));
+    press(&mut controls, KeyCode::Esc);
+    type_time(&mut controls, Field::HighTime, "");
+    assert_eq!(controls.settings(), PinSettings::default());
 }
 
 #[test]
-fn clicking_elsewhere_closes_the_menu_but_keeps_the_form() {
-    let mut controls = Controls::default();
-    click_target(&mut controls, Target::Button(Button::AddPin), &[]);
-    click_target(&mut controls, Target::Field(Field::Level), &[]);
-    click(&mut controls, None, &[]);
-    assert!(controls.form.unwrap().menu.is_none());
+fn keys_go_to_the_command_line_when_no_time_is_being_typed() {
+    let mut controls = with_selected_pin(17);
+    assert_eq!(press(&mut controls, KeyCode::Char('1')), None);
+
+    click(&mut controls, Target::TimeBox(Field::HighTime), &[]);
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    assert_eq!(handle_panel_key(&mut controls, ctrl_c), None);
+}
+
+#[test]
+fn each_pin_keeps_its_own_times() {
+    let mut controls = with_selected_pin(17);
+    type_time(&mut controls, Field::HighTime, "2");
+    click(&mut controls, Target::Pin(4), &[]);
+    assert_eq!(controls.settings(), PinSettings::default());
+    click(&mut controls, Target::Pin(17), &[]);
+    assert_eq!(controls.settings().high_time, Duration::from_secs(2));
+}
+
+#[test]
+fn clicking_elsewhere_closes_the_menu() {
+    let mut controls = with_selected_pin(17);
+    click(&mut controls, Target::Dropdown(Field::Mode), &[]);
+    assert_eq!(controls.open_menu, Some(Field::Mode));
+    handle_click(&mut controls, &[], &[], Position::new(0, 0));
+    assert_eq!(controls.open_menu, None);
 }
 
 #[test]
 fn overlapping_areas_use_the_one_drawn_last() {
     let area = Rect::new(0, 0, 5, 1);
-    let areas = [Target::ConfirmForm, Target::MenuItem(2)].map(|target| ClickArea { area, target });
-    assert_eq!(
-        target_at(&areas, Position::new(1, 0)),
-        Some(Target::MenuItem(2))
-    );
-    assert_eq!(target_at(&areas, Position::new(9, 9)), None);
-}
-
-#[test]
-fn wheel_scrolls_pins_and_stops_at_both_ends() {
-    let mut controls = Controls::default();
-    let pins = pins(0..3);
-    // Two of the three pins fit on screen, so only one step is possible.
-    let areas = [0, 1].map(|number| ClickArea {
-        area: Rect::new(0, number as u16, 5, 1),
-        target: Target::Pin(number),
-    });
-
-    for _ in 0..4 {
-        let down = mouse_event(MouseEventKind::ScrollDown);
-        handle_mouse(&mut controls, &areas, &pins, down);
-    }
-    assert_eq!(controls.pin_scroll, 1);
-
-    for _ in 0..4 {
-        handle_mouse(
-            &mut controls,
-            &areas,
-            &pins,
-            mouse_event(MouseEventKind::ScrollUp),
-        );
-    }
-    assert_eq!(controls.pin_scroll, 0);
-}
-
-#[test]
-fn a_click_acts_when_the_button_is_released() {
-    let mut controls = Controls::default();
-    let areas = [ClickArea {
-        area: Rect::new(0, 0, 5, 1),
-        target: Target::Button(Button::Quit),
-    }];
-    let press = mouse_event(MouseEventKind::Down(MouseButton::Left));
-    let release = mouse_event(MouseEventKind::Up(MouseButton::Left));
-    assert_eq!(
-        handle_mouse(&mut controls, &areas, &[], press),
-        Outcome::Nothing
-    );
-    assert_eq!(
-        handle_mouse(&mut controls, &areas, &[], release),
-        Outcome::Quit
-    );
+    let areas = [START, Target::MenuItem(2)].map(|target| ClickArea { area, target });
+    let position = Position::new(1, 0);
+    assert_eq!(target_at(&areas, position), Some(Target::MenuItem(2)));
 }
