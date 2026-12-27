@@ -1,6 +1,7 @@
 //! Runs the terminal: reads commands, applies them, and prints the results.
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -10,8 +11,10 @@ use tokio::task::JoinHandle;
 use crate::blink::{BlinkTiming, Blinkers};
 use crate::gpio::{GpioController, VirtualPin};
 use crate::handler::handle_client_message;
+use crate::pin_files::PinFileWriter;
 use crate::protocol::ClientMessage;
 use crate::sequence::{PinEdgeEvent, SignalSequence, repeat_sequence, run_sequence};
+use crate::settings::{SETTINGS_FILE, Settings};
 
 use super::command::{Command, parse_command};
 use super::format::{HELP_TEXT, format_message, format_sequence_error};
@@ -34,6 +37,10 @@ pub struct Session {
     output: mpsc::UnboundedSender<String>,
     repeating: Option<RepeatingSequence>,
     blinkers: Blinkers,
+    settings: Settings,
+    /// Where settings are saved. `None` keeps them in memory only.
+    settings_file: Option<PathBuf>,
+    pin_writer: Option<PinFileWriter>,
 }
 
 impl Session {
@@ -43,7 +50,22 @@ impl Session {
             output,
             repeating: None,
             blinkers: Blinkers::default(),
+            settings: Settings::default(),
+            settings_file: None,
+            pin_writer: None,
         }
+    }
+
+    /// Like `new`, but remembers settings in a file between runs.
+    pub fn with_settings_file(output: mpsc::UnboundedSender<String>, path: &Path) -> Self {
+        let mut session = Session::new(output);
+        match Settings::load(path) {
+            Ok(settings) => session.settings = settings,
+            Err(message) => session.print(&format!("error: {message}")),
+        }
+        session.settings_file = Some(path.to_path_buf());
+        session.restart_pin_writer();
+        session
     }
 
     /// Carries out one command. Returns `false` when the user wants to quit.
@@ -81,6 +103,9 @@ impl Session {
             Command::Run(sequence) => self.run_once(sequence).await,
             Command::Repeat(sequence) => self.start_repeating(sequence),
             Command::Stop => self.stop_command(),
+            Command::ShowSettings => self.show_settings(),
+            Command::SetFolder(folder) => self.set_folder(Some(folder)),
+            Command::FolderOff => self.set_folder(None),
         }
         true
     }
@@ -178,6 +203,32 @@ impl Session {
         self.blinkers.is_blinking(number)
     }
 
+    fn show_settings(&self) {
+        match &self.settings.output_folder {
+            Some(folder) => self.print(&format!("pin files folder: {}", folder.display())),
+            None => self.print("pin files folder: off"),
+        }
+    }
+
+    // Changes the folder, saves the settings, and restarts the file writer.
+    fn set_folder(&mut self, folder: Option<PathBuf>) {
+        self.settings.output_folder = folder;
+        self.restart_pin_writer();
+        if let Some(path) = &self.settings_file {
+            if let Err(message) = self.settings.save(path) {
+                self.print(&format!("error: {message}"));
+            }
+        }
+        self.show_settings();
+    }
+
+    // Dropping the old writer stops it before the new one starts.
+    fn restart_pin_writer(&mut self) {
+        self.pin_writer = self.settings.output_folder.clone().map(|folder| {
+            PinFileWriter::start(Arc::clone(&self.controller), folder, self.output.clone())
+        });
+    }
+
     fn stop_command(&mut self) {
         let was_repeating = self.is_repeating();
         self.stop_repeating();
@@ -238,7 +289,7 @@ pub async fn run_plain() -> std::io::Result<()> {
         }
     });
 
-    let mut session = Session::new(output);
+    let mut session = Session::with_settings_file(output, Path::new(SETTINGS_FILE));
     println!("Raspberry Pi GPIO simulator. Type 'help' for commands.");
 
     let mut input = BufReader::new(tokio::io::stdin()).lines();

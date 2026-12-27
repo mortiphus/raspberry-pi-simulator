@@ -1,5 +1,6 @@
 //! Turns a line typed in the terminal into a `Command`.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::blink::BlinkTiming;
@@ -40,6 +41,12 @@ pub enum Command {
     },
     /// Stops a sequence started with `repeat`, and every blinking pin.
     Stop,
+    /// Shows the current settings.
+    ShowSettings,
+    /// Chooses the folder that pin files are written to.
+    SetFolder(PathBuf),
+    /// Stops writing pin files.
+    FolderOff,
 }
 
 /// Reads one line. Returns `Ok(None)` for a blank line, and an error message
@@ -58,6 +65,7 @@ pub fn parse_command(line: &str) -> Result<Option<Command>, String> {
         "stop" => Command::Stop,
         "register" => parse_register(&args)?,
         "set" => parse_set(&args)?,
+        "settings" => parse_settings(&args)?,
         "blink" => parse_blink(&args)?,
         "run" => Command::Run(parse_sequence(&args)?),
         "repeat" => Command::Repeat(parse_sequence(&args)?),
@@ -94,6 +102,19 @@ fn parse_set(args: &[&str]) -> Result<Command, String> {
     let number = parse_number(args[0])?;
     let level = parse_level(args[1])?;
     Ok(Command::Set { number, level })
+}
+
+// settings, settings folder <path>, or settings folder off
+fn parse_settings(args: &[&str]) -> Result<Command, String> {
+    match args {
+        [] => Ok(Command::ShowSettings),
+        ["folder", "off"] => Ok(Command::FolderOff),
+        // A path may contain spaces, so every word after `folder` is kept.
+        ["folder", path @ ..] if !path.is_empty() => {
+            Ok(Command::SetFolder(PathBuf::from(path.join(" "))))
+        }
+        _ => Err("usage: settings, settings folder <path>, settings folder off".to_string()),
+    }
 }
 
 // blink <pin> <high ms> <low ms>, or blink <pin> off
