@@ -49,7 +49,9 @@ impl VirtualPin {
 }
 
 mod controller;
+mod header;
 pub use controller::{GpioController, GpioError};
+pub use header::{HEADER_PINS, HeaderPin, physical_number};
 
 #[cfg(test)]
 mod tests;
