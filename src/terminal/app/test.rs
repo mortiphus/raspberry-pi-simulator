@@ -89,11 +89,32 @@ async fn repeat_runs_until_stopped() {
 async fn stop_without_repeat_says_so() {
     let (mut session, mut lines) = new_session();
     let out = type_line(&mut session, &mut lines, "stop").await;
-    assert_eq!(out, ["no sequence is repeating"]);
+    assert_eq!(out, ["nothing is repeating"]);
 }
 
 #[tokio::test]
 async fn quit_ends_the_session() {
     let (mut session, _lines) = new_session();
     assert!(!session.execute(Command::Quit).await);
+}
+
+#[tokio::test]
+async fn blink_needs_a_registered_pin() {
+    let (mut session, mut lines) = new_session();
+    let out = type_line(&mut session, &mut lines, "blink 17 100 100").await;
+    assert_eq!(out, ["error: pin 17 is not registered"]);
+    assert!(!session.is_blinking(17));
+}
+
+#[tokio::test]
+async fn blink_off_set_and_stop_all_end_blinking() {
+    let (mut session, mut lines) = new_session();
+    type_line(&mut session, &mut lines, "register 17 output").await;
+
+    for ending in ["blink 17 off", "set 17 low", "stop"] {
+        type_line(&mut session, &mut lines, "blink 17 100 100").await;
+        assert!(session.is_blinking(17));
+        type_line(&mut session, &mut lines, ending).await;
+        assert!(!session.is_blinking(17), "{ending}");
+    }
 }

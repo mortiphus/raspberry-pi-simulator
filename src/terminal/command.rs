@@ -2,8 +2,13 @@
 
 use std::time::Duration;
 
+use crate::blink::BlinkTiming;
 use crate::gpio::{PinLevel, PinMode};
 use crate::sequence::{SequenceStep, SignalSequence};
+
+/// Faster blinking than this would not be visible on the dashboard.
+pub const MIN_BLINK_TIME: Duration = Duration::from_millis(50);
+pub const MAX_BLINK_TIME: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// One thing the user can ask the simulator to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +29,16 @@ pub enum Command {
     Run(SignalSequence),
     /// Plays the sequence again and again in the background.
     Repeat(SignalSequence),
-    /// Stops a sequence started with `repeat`.
+    /// Switches a pin high and low until it is stopped.
+    Blink {
+        number: u32,
+        timing: BlinkTiming,
+    },
+    /// Stops one pin from blinking.
+    BlinkOff {
+        number: u32,
+    },
+    /// Stops a sequence started with `repeat`, and every blinking pin.
     Stop,
 }
 
@@ -44,6 +58,7 @@ pub fn parse_command(line: &str) -> Result<Option<Command>, String> {
         "stop" => Command::Stop,
         "register" => parse_register(&args)?,
         "set" => parse_set(&args)?,
+        "blink" => parse_blink(&args)?,
         "run" => Command::Run(parse_sequence(&args)?),
         "repeat" => Command::Repeat(parse_sequence(&args)?),
         other => return Err(format!("unknown command '{other}', try 'help'")),
@@ -79,6 +94,38 @@ fn parse_set(args: &[&str]) -> Result<Command, String> {
     let number = parse_number(args[0])?;
     let level = parse_level(args[1])?;
     Ok(Command::Set { number, level })
+}
+
+// blink <pin> <high ms> <low ms>, or blink <pin> off
+fn parse_blink(args: &[&str]) -> Result<Command, String> {
+    match args {
+        [number, "off"] => Ok(Command::BlinkOff {
+            number: parse_number(number)?,
+        }),
+        [number, high_time, low_time] => Ok(Command::Blink {
+            number: parse_number(number)?,
+            timing: BlinkTiming {
+                high_time: parse_blink_time(high_time)?,
+                low_time: parse_blink_time(low_time)?,
+            },
+        }),
+        _ => Err("usage: blink <pin> <high ms> <low ms>, or blink <pin> off".to_string()),
+    }
+}
+
+fn parse_blink_time(text: &str) -> Result<Duration, String> {
+    let allowed = MIN_BLINK_TIME..=MAX_BLINK_TIME;
+    text.parse()
+        .ok()
+        .map(Duration::from_millis)
+        .filter(|time| allowed.contains(time))
+        .ok_or_else(|| {
+            format!(
+                "'{text}' is not a time from {} to {} ms",
+                MIN_BLINK_TIME.as_millis(),
+                MAX_BLINK_TIME.as_millis()
+            )
+        })
 }
 
 // Each step looks like `17=high:500`: pin, level, then the wait in

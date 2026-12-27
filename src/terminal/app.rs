@@ -7,6 +7,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use crate::blink::{BlinkTiming, Blinkers};
 use crate::gpio::{GpioController, VirtualPin};
 use crate::handler::handle_client_message;
 use crate::protocol::ClientMessage;
@@ -32,6 +33,7 @@ pub struct Session {
     controller: Arc<Mutex<GpioController>>,
     output: mpsc::UnboundedSender<String>,
     repeating: Option<RepeatingSequence>,
+    blinkers: Blinkers,
 }
 
 impl Session {
@@ -40,6 +42,7 @@ impl Session {
             controller: Arc::new(Mutex::new(GpioController::default())),
             output,
             repeating: None,
+            blinkers: Blinkers::default(),
         }
     }
 
@@ -64,11 +67,17 @@ impl Session {
                 mode,
                 initial_level: level,
             }),
-            Command::Set { number, level } => self.send_to_handler(ClientMessage::SetPinLevel {
-                id: NO_ID.to_string(),
-                number,
-                level,
-            }),
+            Command::Set { number, level } => {
+                // Otherwise the pin would switch away from this level again.
+                self.blinkers.stop(number);
+                self.send_to_handler(ClientMessage::SetPinLevel {
+                    id: NO_ID.to_string(),
+                    number,
+                    level,
+                })
+            }
+            Command::Blink { number, timing } => self.start_blinking(number, timing),
+            Command::BlinkOff { number } => self.stop_blinking(number),
             Command::Run(sequence) => self.run_once(sequence).await,
             Command::Repeat(sequence) => self.start_repeating(sequence),
             Command::Stop => self.stop_command(),
@@ -144,12 +153,44 @@ impl Session {
         self.print("repeating sequence started, use 'stop' to end it");
     }
 
-    fn stop_command(&mut self) {
-        if self.is_repeating() {
-            self.stop_repeating();
-            self.print("sequence stopped");
+    fn start_blinking(&mut self, number: u32, timing: BlinkTiming) {
+        if self.pins().iter().all(|pin| pin.number != number) {
+            return self.print(&format!("error: pin {number} is not registered"));
+        }
+        self.blinkers
+            .start(Arc::clone(&self.controller), number, timing);
+        self.print(&format!(
+            "pin {number} switching: high {} ms, low {} ms",
+            timing.high_time.as_millis(),
+            timing.low_time.as_millis()
+        ));
+    }
+
+    fn stop_blinking(&mut self, number: u32) {
+        if self.blinkers.stop(number) {
+            self.print(&format!("pin {number} stopped switching"));
         } else {
-            self.print("no sequence is repeating");
+            self.print(&format!("pin {number} is not switching"));
+        }
+    }
+
+    pub fn is_blinking(&self, number: u32) -> bool {
+        self.blinkers.is_blinking(number)
+    }
+
+    fn stop_command(&mut self) {
+        let was_repeating = self.is_repeating();
+        self.stop_repeating();
+        let was_blinking = self.blinkers.stop_all();
+
+        if was_repeating {
+            self.print("sequence stopped");
+        }
+        if was_blinking {
+            self.print("all pins stopped switching");
+        }
+        if !was_repeating && !was_blinking {
+            self.print("nothing is repeating");
         }
     }
 

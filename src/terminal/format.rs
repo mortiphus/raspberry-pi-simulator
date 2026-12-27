@@ -11,7 +11,9 @@ Commands:
   list                                       show all pins
   run <pin>=<level>[:<ms>] ...               play a sequence once
   repeat <pin>=<level>[:<ms>] ...            loop a sequence in the background
-  stop                                       stop a repeating sequence
+  blink <pin> <high ms> <low ms>             keep switching a pin
+  blink <pin> off                            stop switching a pin
+  stop                                       stop everything that repeats
   help                                       show this help
   quit                                       leave the simulator
 
