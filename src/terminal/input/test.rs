@@ -1,6 +1,6 @@
 use super::*;
 
-fn press(input: &mut InputLine, code: KeyCode) -> KeyOutcome {
+fn press(input: &mut InputLine, code: KeyCode) -> Outcome {
     handle_key(input, KeyEvent::new(code, KeyModifiers::NONE))
 }
 
@@ -16,7 +16,7 @@ fn typing_and_enter_submit_the_line() {
     type_text(&mut input, "list");
     assert_eq!(
         press(&mut input, KeyCode::Enter),
-        KeyOutcome::Submit("list".into())
+        Outcome::Submit("list".into())
     );
     assert_eq!(input.text(), "");
 }
@@ -79,7 +79,7 @@ fn tab_completes_a_unique_command_only() {
 fn ctrl_c_and_ctrl_d_quit() {
     let mut input = InputLine::default();
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    assert_eq!(handle_key(&mut input, ctrl_c), KeyOutcome::Quit);
+    assert_eq!(handle_key(&mut input, ctrl_c), Outcome::Quit);
     assert_eq!(input.text(), "");
 }
 
