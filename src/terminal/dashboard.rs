@@ -3,24 +3,24 @@
 use std::time::Duration;
 
 use ratatui::crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, MouseButton,
-    MouseEventKind,
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind, MouseButton, MouseEventKind,
 };
 use ratatui::crossterm::execute;
+use ratatui::layout::Position;
 use tokio::sync::mpsc;
 
 use super::app::Session;
 use super::command::{Command, parse_command};
-use super::controls::{Controls, handle_mouse};
+use super::controls::{Controls, handle_click, handle_panel_key};
 use super::input::{InputLine, Outcome, handle_key};
 use super::view::{ViewState, draw};
 
 /// The log keeps this many lines. Older ones are dropped.
 const MAX_LOG_LINES: usize = 500;
 
-/// How often the screen redraws when nothing else happens, so that pin
-/// changes made by a background sequence show up.
-const REDRAW_EVERY: Duration = Duration::from_millis(100);
+/// How often the screen redraws when nothing else happens. This is twice as
+/// fast as the fastest blinking pin, so every switch can be seen.
+const REDRAW_EVERY: Duration = Duration::from_millis(25);
 
 /// Runs the dashboard until the user quits. Restores the terminal on exit.
 pub async fn run() -> std::io::Result<()> {
@@ -55,7 +55,7 @@ async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<
     let mut input = InputLine::default();
     let mut controls = Controls::default();
     let mut click_areas = Vec::new();
-    let mut log = vec!["Type 'help' for commands.".to_string()];
+    let mut log = vec!["Click a pin, or type 'help' for commands.".to_string()];
     let mut redraw = tokio::time::interval(REDRAW_EVERY);
 
     loop {
@@ -66,6 +66,9 @@ async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<
             input: &input,
             controls: &controls,
             is_repeating: session.is_repeating(),
+            is_blinking: controls
+                .selected_pin
+                .is_some_and(|number| session.is_blinking(number)),
         };
         terminal.draw(|frame| click_areas = draw(frame, &state))?;
 
@@ -74,24 +77,24 @@ async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<
                 // The reader thread only stops if the terminal fails.
                 let Some(event) = event else { break };
                 let outcome = match event {
-                    // Esc closes the form first, and clears the line otherwise.
-                    Event::Key(key) if key.code == KeyCode::Esc && controls.form.is_some() => {
-                        controls.form = None;
-                        Outcome::Nothing
-                    }
-                    Event::Key(key) => handle_key(&mut input, key),
+                    // The panel gets the key first, in case a time is being typed.
+                    Event::Key(key) => handle_panel_key(&mut controls, key)
+                        .unwrap_or_else(|| handle_key(&mut input, key)),
                     Event::Mouse(mouse) => {
-                        handle_mouse(&mut controls, &click_areas, &pins, mouse)
+                        let position = Position::new(mouse.column, mouse.row);
+                        handle_click(&mut controls, &click_areas, &pins, position)
                     }
                     _ => Outcome::Nothing,
                 };
                 match outcome {
                     Outcome::Quit => break,
-                    Outcome::Submit(line) => {
-                        log_line(&mut log, format!("> {line}"));
-                        if !run_line(&mut session, &line, &mut log).await {
+                    Outcome::Submit(lines) => {
+                        if !run_lines(&mut session, &lines, &mut log).await {
                             break;
                         }
+                    }
+                    Outcome::ShowError(message) => {
+                        log_line(&mut log, format!("error: {message}"));
                     }
                     Outcome::Nothing => {}
                 }
@@ -105,7 +108,18 @@ async fn event_loop(terminal: &mut ratatui::DefaultTerminal) -> std::io::Result<
     Ok(())
 }
 
-// Runs one typed line. Returns `false` when the user asked to quit.
+// Runs lines in order. Returns `false` when the user asked to quit.
+async fn run_lines(session: &mut Session, lines: &[String], log: &mut Vec<String>) -> bool {
+    for line in lines {
+        log_line(log, format!("> {line}"));
+        if !run_line(session, line, log).await {
+            return false;
+        }
+    }
+    true
+}
+
+// Runs one line. Returns `false` when the user asked to quit.
 async fn run_line(session: &mut Session, line: &str, log: &mut Vec<String>) -> bool {
     match parse_command(line) {
         Ok(Some(Command::Run(sequence))) => session.spawn_run(sequence),
@@ -152,16 +166,12 @@ fn read_events_in_background() -> mpsc::UnboundedReceiver<Event> {
     receiver
 }
 
-// Skips key releases and plain mouse movement, which would only cause redraws.
+// Keeps key presses and finished left clicks. Acting when the button is
+// released means that quitting leaves no half-finished click behind.
 fn is_wanted(event: &Event) -> bool {
     match event {
         Event::Key(key) => key.kind == KeyEventKind::Press,
-        Event::Mouse(mouse) => matches!(
-            mouse.kind,
-            MouseEventKind::Up(MouseButton::Left)
-                | MouseEventKind::ScrollUp
-                | MouseEventKind::ScrollDown
-        ),
+        Event::Mouse(mouse) => mouse.kind == MouseEventKind::Up(MouseButton::Left),
         _ => false,
     }
 }
