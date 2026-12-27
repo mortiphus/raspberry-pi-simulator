@@ -23,7 +23,9 @@ There is no application adapter yet.
 cargo run
 ```
 
-Type commands at the `>` prompt:
+This opens a full-screen dashboard with a live pin table, an event log and a command line. Tab completes command names, the up and down arrows recall earlier commands, Esc clears the line and Ctrl-C quits. If input or output is piped, the app uses a plain `>` prompt instead.
+
+Commands:
 
 | Command | What it does |
 | --- | --- |
